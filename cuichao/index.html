@@ -1,68 +1,103 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Cuic的站点</title>
-  <meta name="description" content="Cuic的站点：作品、记录与学习收藏，一页浏览。">
+  <meta name="theme-color" content="#131818">
+  <title>Cuic的站点 — 个人档案</title>
+  <meta name="description" content="Cuic的个人档案。收录作品、实验与值得留存的记录。">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <div class="atmosphere" aria-hidden="true">
-    <div class="atmosphere__glow atmosphere__glow--a"></div>
-    <div class="atmosphere__glow atmosphere__glow--b"></div>
-    <div class="atmosphere__rule"></div>
+    <div class="atmosphere__light"></div>
+    <div class="atmosphere__rain"></div>
     <div class="atmosphere__grain"></div>
   </div>
 
-  <div class="layout">
-    <aside class="sidebar" id="sidebar" aria-label="站点导航">
-      <div class="sidebar-top">
-        <div class="profile">
-          <div class="avatar" id="avatar" aria-hidden="true">C</div>
-          <div class="profile-meta">
-            <h1 class="site-name" id="siteName">Cuic的站点</h1>
-            <p class="site-tagline" id="siteTagline">把喜欢的东西，留在这里。</p>
-          </div>
-        </div>
-
-        <nav class="nav" id="nav" aria-label="主导航"></nav>
-      </div>
-
-      <div class="sidebar-bottom">
-        <div class="theme-box">
-          <span class="theme-label">主题 / THEME</span>
-          <div class="theme-options" id="themeOptions" role="group" aria-label="主题设置">
-            <button type="button" class="theme-btn" data-theme="dark">深色</button>
-            <button type="button" class="theme-btn" data-theme="light">浅色</button>
-            <button type="button" class="theme-btn" data-theme="system">跟随系统</button>
-          </div>
-        </div>
-        <div class="sidebar-foot" id="sidebarFoot"></div>
-      </div>
-    </aside>
-
-    <div class="main">
-      <header class="topbar">
-        <div class="topbar-left">
-          <button class="menu-toggle" id="menuToggle" type="button" aria-label="展开导航" aria-expanded="false">☰</button>
-          <div class="breadcrumb" id="breadcrumb" aria-label="面包屑"></div>
-        </div>
-        <div class="search-wrap">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
-          <input id="searchInput" type="search" placeholder="搜索…" autocomplete="off" aria-label="搜索站内内容">
-        </div>
-      </header>
-
-      <main class="content" id="view" aria-live="polite"></main>
-
-      <footer class="footer" id="footer"></footer>
-    </div>
+  <div class="intro" id="intro" aria-hidden="true">
+    <div class="intro__mark"><span>CUIC</span><i></i><small>ARCHIVE</small></div>
+    <p>正在翻阅档案</p>
+    <div class="intro__line"><i></i></div>
   </div>
 
-  <div class="page-curtain" id="pageCurtain" aria-hidden="true" hidden></div>
-  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
-  <div class="scrim" id="scrim" hidden></div>
+  <header class="site-header">
+    <button class="brand" type="button" data-nav="home" aria-label="Cuic的站点，返回首页">
+      <span class="brand__main">CUIC</span>
+      <span class="brand__rule"></span>
+      <span class="brand__sub">的站点</span>
+    </button>
+    <nav class="main-nav" id="mainNav" aria-label="主导航"></nav>
+    <div class="header-tools">
+      <button class="tool-btn search-trigger" type="button" aria-label="搜索档案">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+        <span>检索</span><kbd>⌘ K</kbd>
+      </button>
+      <button class="tool-btn theme-toggle" id="themeToggle" type="button" aria-label="切换明暗主题">
+        <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15.2A8.5 8.5 0 0 1 8.8 4a8.5 8.5 0 1 0 11.2 11.2Z"/></svg>
+        <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/></svg>
+      </button>
+      <button class="tool-btn menu-toggle" id="menuToggle" type="button" aria-label="打开目录" aria-expanded="false" aria-controls="mobileMenu">
+        <span></span><span></span>
+      </button>
+    </div>
+  </header>
+
+  <main id="view" class="view" tabindex="-1"></main>
+
+  <footer class="site-footer">
+    <span class="footer__edition">CUIC · PERSONAL ARCHIVE · VOL. 01</span>
+    <span class="footer__note">把喜欢的东西，留在这里。</span>
+    <span class="footer__year">EST. 2026</span>
+  </footer>
+
+  <div class="mobile-menu" id="mobileMenu" hidden>
+    <nav id="mobileNav" aria-label="移动端导航"></nav>
+    <p>循着记录，回到那些值得留存的时刻。</p>
+  </div>
+  <div class="menu-scrim" id="menuScrim" hidden></div>
+
+  <dialog class="search-dialog" id="searchDialog" aria-labelledby="searchTitle">
+    <div class="search-panel">
+      <div class="search-panel__head">
+        <div><p class="kicker">ARCHIVE INDEX</p><h2 id="searchTitle">检索档案</h2></div>
+        <button class="close-btn" type="button" data-close-search aria-label="关闭搜索">×</button>
+      </div>
+      <label class="search-field">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+        <input id="searchInput" type="search" placeholder="输入作品、标签或关键词…" autocomplete="off" aria-label="搜索作品、标签或关键词">
+      </label>
+      <div class="search-results" id="searchResults"></div>
+      <p class="search-hint">按 Enter 打开首条结果 · Esc 关闭</p>
+    </div>
+  </dialog>
+
+  <section class="reader" id="reader" role="dialog" aria-modal="true" aria-labelledby="readerTitle" hidden>
+    <div class="reader__bar">
+      <button class="reader__back" type="button" data-close-reader><span>←</span> 返回档案</button>
+      <p id="readerIndex">ARCHIVE / 01</p>
+      <button class="reader__close" type="button" data-close-reader aria-label="关闭作品">×</button>
+    </div>
+    <div class="reader__body">
+      <aside class="reader__info">
+        <p class="kicker" id="readerKicker">SELECTED WORK</p>
+        <h2 id="readerTitle"></h2>
+        <p class="reader__subtitle" id="readerSubtitle"></p>
+        <p class="reader__desc" id="readerDesc"></p>
+        <dl class="reader__meta" id="readerMeta"></dl>
+        <div class="reader__tags" id="readerTags"></div>
+        <p class="reader__note">作品在本页内直接打开，无需离开本站。</p>
+      </aside>
+      <div class="reader__stage">
+        <div class="reader__frame"><iframe id="readerFrame" title="" loading="lazy" referrerpolicy="no-referrer"></iframe></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="page-curtain" id="pageCurtain" aria-hidden="true"><span>CUIC</span></div>
+  <div class="cursor" id="cursor" aria-hidden="true"></div>
+  <div class="sr-only" id="announcer" aria-live="polite"></div>
 
   <script src="content.js"></script>
   <script src="app.js"></script>
