@@ -273,6 +273,7 @@ html[data-theme="light"] .topbar { background: rgba(233, 220, 205, .72); }
 }
 .hero-desc { margin: 22px 0 30px; max-width: 520px; font-size: 14px; line-height: 2; color: var(--muted); }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+a.btn { text-decoration: none; }
 .btn {
   display: inline-flex; align-items: center; gap: 18px;
   padding: 11px 20px; border: 1px solid var(--line-strong);
@@ -283,6 +284,7 @@ html[data-theme="light"] .topbar { background: rgba(233, 220, 205, .72); }
 .btn span { transition: transform .25s ease; }
 .btn:hover { transform: translateY(-2px); border-color: var(--accent); color: var(--accent-strong); box-shadow: 0 12px 30px rgba(0, 0, 0, .28); }
 .btn:hover span { transform: translateX(4px); }
+.works-showcase-link { margin-top: 18px; }
 .btn--primary { border-color: var(--accent); background: var(--accent); color: #17120d; font-weight: 600; }
 .btn--primary:hover { background: var(--accent-strong); color: #17120d; }
 .hero-meta { display: flex; gap: 22px; margin-top: 34px; font-size: 9.5px; letter-spacing: .22em; color: var(--faint); }

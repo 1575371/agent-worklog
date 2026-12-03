@@ -269,7 +269,8 @@
   function renderWorks() {
     const list = sortedEntries();
     els.view.innerHTML =
-      '<div class="view-heading reveal"><p class="detail-kicker">COLLECTION / 001</p><h2>作品</h2><p>这里的内容都可以直接在本站内打开、操作。</p></div>' +
+      '<div class="view-heading reveal"><p class="detail-kicker">COLLECTION / 001</p><h2>作品</h2><p>这里的内容都可以直接在本站内打开、操作。</p>' +
+        '<a class="btn btn--ghost works-showcase-link" href="showcase.html">幻灯片展示 <span>→</span></a></div>' +
       (list.length ? '<div class="module-grid">' + list.map((e, i) => moduleCard(e, i)).join("") + "</div>"
                    : emptyState("暂时还没有作品"));
   }

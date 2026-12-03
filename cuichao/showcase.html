@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>作品展示 · Cuic的站点</title>
+  <meta name="description" content="Cuic的站点作品幻灯片展示：神经网络训练营 MLP 闯关游戏、Agent 工作档案。">
+  <link rel="stylesheet" href="showcase.css">
+</head>
+<body>
+  <div class="showcase-atmosphere" aria-hidden="true">
+    <div class="glow glow--one"></div>
+    <div class="glow glow--two"></div>
+    <div class="grain"></div>
+  </div>
+
+  <header class="showcase-header">
+    <a class="back-home" href="index.html">← 返回站点</a>
+    <div class="brand">
+      <span class="brand-mark">C</span>
+      <span class="brand-text">Cuic的站点 <i>/ WORK SHOWCASE</i></span>
+    </div>
+    <div class="header-count" id="headerCount">01 / 02</div>
+  </header>
+
+  <main class="deck" id="deck" aria-label="作品幻灯片">
+    <section class="slide is-active" data-index="0" aria-label="第 1 页：神经网络训练营 MLP 闯关游戏">
+      <div class="slide-copy">
+        <p class="slide-kicker"><span>01</span> SELECTED WORK / 002</p>
+        <h1 class="slide-title">神经网络训练营<span>MLP 闯关游戏</span></h1>
+        <p class="slide-meta">2026.11.18 · 作品 · 游戏化学习</p>
+        <p class="slide-desc">把多层感知机的训练过程拆成 5 个可玩关卡。从前向传播接力、调整权重画分界线，到选择学习率、判断梯度方向，最后亲手训练出能学会 XOR 的网络。</p>
+        <ul class="highlights">
+          <li><span>01</span>5 个渐进式训练关卡</li>
+          <li><span>02</span>可调权重与学习率</li>
+          <li><span>03</span>XOR 决策边界可视化</li>
+          <li><span>04</span>边玩边理解反向传播</li>
+        </ul>
+        <div class="slide-tags"><span>MLP</span><span>XOR</span><span>反向传播</span><span>神经网络</span></div>
+        <a class="slide-link" href="https://1575371.github.io/learning/" target="_blank" rel="noopener noreferrer">查看作品 <span>↗</span></a>
+      </div>
+
+      <figure class="slide-visual" data-next>
+        <div class="visual-frame">
+          <img src="assets/mlp-slide.png" alt="橙色神经网络节点、五层训练关卡与 XOR 决策边界构成的抽象配图">
+        </div>
+        <figcaption>FIG. 01 — 五关训练路径 / XOR 决策边界</figcaption>
+        <span class="visual-hint">点击画面继续 →</span>
+      </figure>
+    </section>
+
+    <section class="slide" data-index="1" aria-label="第 2 页：Agent 工作档案">
+      <div class="slide-copy">
+        <p class="slide-kicker"><span>02</span> SELECTED WORK / 002</p>
+        <h2 class="slide-title">Agent 工作档案<span>协作记录与成效归档</span></h2>
+        <p class="slide-meta">2026.10.18 · 作品 · AI Agent</p>
+        <p class="slide-desc">一份关于 AI Agent 协作的在线工作档案。记录使用 Trae 与 DeepSeek Harness 完成的工作与成效，并支持在页面内直接编辑、自动保存。</p>
+        <ul class="highlights">
+          <li><span>01</span>双 Agent 协作过程记录</li>
+          <li><span>02</span>工作与成效一页归档</li>
+          <li><span>03</span>页面内直接编辑内容</li>
+          <li><span>04</span>本地自动保存与备份</li>
+        </ul>
+        <div class="slide-tags"><span>Trae</span><span>DeepSeek</span><span>WorkBuddy</span><span>AI Agent</span></div>
+        <a class="slide-link" href="https://1575371.github.io/agent-worklog/" target="_blank" rel="noopener noreferrer">查看作品 <span>↗</span></a>
+      </div>
+
+      <figure class="slide-visual" data-next>
+        <div class="visual-frame">
+          <img src="assets/agent-slide.png" alt="层叠的档案卡、时间线、勾选标记与抽象 Agent 符号构成的配图">
+        </div>
+        <figcaption>FIG. 02 — 工作档案 / 双 Agent 协作时间线</figcaption>
+        <span class="visual-hint">点击画面继续 →</span>
+      </figure>
+    </section>
+  </main>
+
+  <div class="deck-progress" id="progress" role="tablist" aria-label="幻灯片进度">
+    <button class="progress-dot is-active" type="button" data-go="0" role="tab" aria-selected="true" aria-label="第 1 页"></button>
+    <button class="progress-dot" type="button" data-go="1" role="tab" aria-selected="false" aria-label="第 2 页"></button>
+  </div>
+
+  <div class="deck-controls">
+    <button class="nav-btn" id="prevBtn" type="button" aria-label="上一页">← <span>上一页</span></button>
+    <button class="nav-btn nav-btn--next" id="nextBtn" type="button" aria-label="下一页"><span>下一页</span> →</button>
+  </div>
+
+  <div class="sr-only" id="announcer" aria-live="polite"></div>
+  <script src="showcase.js"></script>
+</body>
+</html>
