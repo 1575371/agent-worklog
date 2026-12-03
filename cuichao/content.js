@@ -7,8 +7,8 @@ window.SITE = {
     established: "2026"
   },
   music: {
-    src: "music/track.mp4",
-    title: "Cuic 的背景音乐"
+    src: "music/enya-anywhere-is.mp4",
+    title: "Enya — Anywhere Is"
   },
   nav: [
     { id: "home", label: "首页", en: "HOME" },

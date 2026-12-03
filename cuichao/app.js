@@ -45,8 +45,9 @@
   const music = $("siteMusic");
   const musicToggle = $("musicToggle");
   const musicHint = $("musicHint");
+  const musicSource = DATA.music && DATA.music.src ? DATA.music.src : "";
   let musicHintTimer = null;
-  if (DATA.music && DATA.music.src) music.src = DATA.music.src;
+  if (musicSource) music.src = musicSource;
   music.volume = 0.55;
 
   function setMusicState(playing) {
@@ -78,7 +79,7 @@
       await music.play();
     } catch (error) {
       setMusicState(false);
-      showMusicHint("音乐暂不可用，请检查 music/track.mp4");
+      showMusicHint("音乐暂不可用，请检查 " + musicSource);
     }
   });
   music.addEventListener("playing", () => setMusicState(true));
