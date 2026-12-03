@@ -1,5 +1,12 @@
+/*
+ * Cuic的站点 — 交互逻辑
+ * 保留原有的导航视图、主题切换、搜索、标签筛选、详情内嵌与移动端抽屉；
+ * 增加档案式入场/转场、滚动显现、摘要展开与首页抽象主视觉。
+ */
 (() => {
   "use strict";
+
+  document.documentElement.classList.add("js");
 
   const DATA = window.SITE;
   if (!DATA || !Array.isArray(DATA.entries)) return;
@@ -11,7 +18,13 @@
     nav: $("nav"), footer: $("footer"), sidebarFoot: $("sidebarFoot"),
     breadcrumb: $("breadcrumb"), search: $("searchInput"), view: $("view"),
     themeOptions: $("themeOptions"), menuToggle: $("menuToggle"),
-    sidebar: $("sidebar"), scrim: $("scrim"), toast: $("toast")
+    sidebar: $("sidebar"), scrim: $("scrim"), toast: $("toast"),
+    curtain: $("pageCurtain")
+  };
+
+  const NAV_SUB = {
+    home: "INDEX", works: "WORKS", categories: "KINDS",
+    tags: "TAGS", archive: "ARCHIVE", about: "ABOUT"
   };
 
   const icons = {
@@ -27,6 +40,9 @@
   let currentView = "home";
   let keyword = "";
   let toastTimer = null;
+  let transitionTimer = null;
+  let curtainTimer = null;
+  let revealObserver = null;
 
   /* ---------- 工具 ---------- */
   function esc(s) {
@@ -36,6 +52,9 @@
   }
   function svg(name) {
     return '<svg viewBox="0 0 24 24" aria-hidden="true">' + (icons[name] || "") + "</svg>";
+  }
+  function reduceMotion() {
+    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   }
   function showToast(msg) {
     els.toast.textContent = msg;
@@ -51,120 +70,208 @@
     return p.length === 3 ? p[0] + "/" + p[1] + "/" + p[2] : String(d);
   }
   function byId(id) { return DATA.entries.find((e) => e.id === id); }
+  function pad(n) { return String(n).padStart(2, "0"); }
+
+  /* ---------- 动效基础设施 ---------- */
+  function observeReveals() {
+    const items = els.view.querySelectorAll(".reveal:not(.is-visible)");
+    if (!items.length) return;
+    if (!("IntersectionObserver" in window) || reduceMotion()) {
+      items.forEach((el) => el.classList.add("is-visible"));
+      return;
+    }
+    if (revealObserver) revealObserver.disconnect();
+    revealObserver = new IntersectionObserver((entries) => {
+      entries.forEach((en) => {
+        if (en.isIntersecting) {
+          en.target.classList.add("is-visible");
+          revealObserver.unobserve(en.target);
+        }
+      });
+    }, { threshold: 0.08, rootMargin: "0px 0px -36px 0px" });
+    items.forEach((el) => revealObserver.observe(el));
+  }
+
+  function pulseView() {
+    els.view.classList.remove("view-enter");
+    void els.view.offsetWidth;
+    els.view.classList.add("view-enter");
+  }
+
+  function transitionTo(fn) {
+    if (reduceMotion()) { fn(); return; }
+    clearTimeout(transitionTimer);
+    clearTimeout(curtainTimer);
+    document.body.classList.add("is-leaving");
+    els.curtain.hidden = false;
+    requestAnimationFrame(() => els.curtain.classList.add("is-active"));
+    transitionTimer = setTimeout(() => {
+      fn();
+      window.scrollTo({ top: 0, behavior: "auto" });
+      els.curtain.classList.remove("is-active");
+      document.body.classList.remove("is-leaving");
+      pulseView();
+      curtainTimer = setTimeout(() => { els.curtain.hidden = true; }, 360);
+    }, 240);
+  }
 
   /* ---------- 主题 ---------- */
   function applyTheme(mode) {
-    const light = window.matchMedia("(prefers-color-scheme: light)");
-    const resolve = () => (mode === "system" ? (light.matches ? "light" : "dark") : mode);
+    const dark = window.matchMedia("(prefers-color-scheme: dark)");
+    const resolve = () => (mode === "system" ? (dark.matches ? "dark" : "light") : mode);
     document.documentElement.setAttribute("data-theme", resolve());
     els.themeOptions.querySelectorAll(".theme-btn").forEach((b) => {
       const on = b.getAttribute("data-theme") === mode;
       b.classList.toggle("active", on);
       if (on) b.setAttribute("aria-pressed", "true"); else b.removeAttribute("aria-pressed");
     });
-    light.onchange = () => { if (mode === "system") document.documentElement.setAttribute("data-theme", resolve()); };
+    dark.onchange = () => {
+      if (mode === "system") document.documentElement.setAttribute("data-theme", resolve());
+    };
   }
   function initTheme() {
-    let mode = "light";
-    try { mode = localStorage.getItem(THEME_KEY) || "light"; } catch (e) { mode = "light"; }
+    let mode = "dark";
+    try { mode = localStorage.getItem(THEME_KEY) || "dark"; } catch (e) { mode = "dark"; }
     applyTheme(mode);
     els.themeOptions.addEventListener("click", (e) => {
       const b = e.target.closest(".theme-btn");
       if (!b) return;
-      const mode2 = b.getAttribute("data-theme");
-      try { localStorage.setItem(THEME_KEY, mode2); } catch (err) { /* 忽略 */ }
-      applyTheme(mode2);
+      const next = b.getAttribute("data-theme");
+      try { localStorage.setItem(THEME_KEY, next); } catch (err) { /* 忽略 */ }
+      applyTheme(next);
+      showToast("主题已切换");
     });
   }
 
-  /* ---------- 侧栏 / 顶栏 ---------- */
+  /* ---------- 导航 / 顶栏 ---------- */
   function renderChrome() {
-    els.avatar.textContent = DATA.site.avatar || "站";
-    els.siteName.textContent = DATA.site.name || "我的小站";
+    els.avatar.textContent = DATA.site.avatar || "C";
+    els.siteName.textContent = DATA.site.name || "Cuic的站点";
     els.siteTagline.textContent = DATA.site.tagline || "";
     els.footer.textContent = (DATA.site.foot || "") + " · 内容内嵌展示，无需跳转";
-    els.sidebarFoot.textContent = "共 " + DATA.entries.length + " 条内容";
+    els.sidebarFoot.textContent = "共 " + pad(DATA.entries.length) + " 条内容";
 
     els.nav.innerHTML = DATA.nav.map((n) => {
-      const count = n.id === "works" ? DATA.entries.length : "";
+      const count = n.id === "works" ? '<span class="nav-count">' + pad(DATA.entries.length) + "</span>" : "";
       return '<button class="nav-item" type="button" data-view="' + esc(n.id) + '">' +
-        svg(n.icon) + "<span>" + esc(n.label) + "</span>" +
-        (count !== "" ? '<span class="nav-count">' + count + "</span>" : "") +
-        "</button>";
+        svg(n.icon) +
+        '<span class="nav-text"><span class="nav-label">' + esc(n.label) + "</span>" +
+        '<span class="nav-sub">' + esc(NAV_SUB[n.id] || n.id.toUpperCase()) + "</span></span>" +
+        count + "</button>";
     }).join("");
     updateNav();
   }
 
   function updateNav() {
     els.nav.querySelectorAll(".nav-item").forEach((b) => {
-      b.classList.toggle("active", b.getAttribute("data-view") === currentView);
+      const active = b.getAttribute("data-view") === currentView;
+      b.classList.toggle("active", active);
+      if (active) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
     });
     const label = (DATA.nav.find((n) => n.id === currentView) || {}).label || "首页";
-    els.breadcrumb.innerHTML = '<span>首页</span>' +
+    els.breadcrumb.innerHTML = '<span>CUIC ARCHIVE</span>' +
       (currentView === "home" ? "" : '<span class="sep">/</span><span class="cur">' + esc(label) + "</span>");
   }
 
   function closeSidebar() {
     els.sidebar.classList.remove("open");
     els.scrim.hidden = true;
+    els.menuToggle.setAttribute("aria-expanded", "false");
   }
   els.menuToggle.addEventListener("click", () => {
     const open = !els.sidebar.classList.contains("open");
     els.sidebar.classList.toggle("open", open);
     els.scrim.hidden = !open;
+    els.menuToggle.setAttribute("aria-expanded", String(open));
   });
   els.scrim.addEventListener("click", closeSidebar);
 
-  /* ---------- 视图渲染 ---------- */
-  function entryCard(e) {
+  /* ---------- 卡片 ---------- */
+  function entryCard(e, i) {
     const tags = (e.tags || []).map((t) => '<span class="entry-tag">' + esc(t) + "</span>").join("");
-    return '<article class="entry" data-entry="' + esc(e.id) + '">' +
-      '<h3 class="entry-title">' + esc(e.title) + "</h3>" +
-      '<p class="entry-summary">' + esc(e.summary) + "</p>" +
-      '<div class="entry-meta">' +
-        '<span class="date">' + svg("date") + esc(fmtDate(e.date)) + "</span>" +
-        '<div class="entry-tags">' + tags + "</div>" +
-        '<span class="entry-cta">查看内容 →</span>' +
+    return '<article class="entry reveal" style="--i:' + (i % 5) + '" data-entry="' + esc(e.id) + '">' +
+      '<span class="entry-index">' + pad(i + 1) + "</span>" +
+      '<div class="entry-main">' +
+        '<h3 class="entry-title">' + esc(e.title) + "</h3>" +
+        '<p class="entry-summary">' + esc(e.summary) + "</p>" +
+        '<div class="entry-meta">' +
+          '<span class="date">' + svg("date") + esc(fmtDate(e.date)) + "</span>" +
+          '<div class="entry-tags">' + tags + "</div>" +
+          '<button class="expand-btn" type="button" data-expand aria-expanded="false">展开 <span>↓</span></button>' +
+          '<span class="entry-cta">查看内容 <span>→</span></span>' +
+        "</div>" +
       "</div></article>";
   }
 
-  function moduleCard(e) {
+  function moduleCard(e, i) {
     const c = e.color || ["#2f6b5f", "#4f9b86"];
-    return '<article class="module-card" data-entry="' + esc(e.id) + '">' +
-      '<div class="module-cover" style="background:linear-gradient(135deg,' + esc(c[0]) + "," + esc(c[1]) + ')">' +
-        esc(e.icon || "站") + "</div>" +
+    return '<article class="module-card reveal" style="--i:' + (i % 4) + '" data-entry="' + esc(e.id) + '">' +
+      '<div class="module-cover" style="--c1:' + esc(c[0]) + ';--c2:' + esc(c[1]) + '">' +
+        '<span class="module-index">NO. ' + pad(i + 1) + "</span>" +
+        '<span class="module-glyph">' + esc(e.icon || "站") + "</span>" +
+        '<span class="module-corner"></span>' +
+      "</div>" +
       '<div class="module-body"><h3>' + esc(e.title) + "</h3>" +
         "<p>" + esc(e.summary) + "</p>" +
         '<div class="entry-meta"><span class="date">' + svg("date") + esc(fmtDate(e.date)) + "</span>" +
         '<span class="entry-tag">' + esc(e.category || "未分类") + "</span></div>" +
+        '<span class="module-cta">进入档案 →</span>' +
       "</div></article>";
   }
 
+  function emptyState(text) {
+    return '<div class="empty-state reveal"><div class="big">✦</div><p>' + esc(text) + "</p></div>";
+  }
+
+  /* ---------- 视图 ---------- */
   function renderHome() {
     const list = sortedEntries();
     const tags = hotTags();
     const tagBtns = tags.map((t) => '<button type="button" data-tag="' + esc(t.name) + '">' +
       esc(t.name) + " · " + t.count + "</button>").join("");
     const recent = list.slice(0, 6).map((e) =>
-      '<li data-entry="' + esc(e.id) + '"><span class="t">' + esc(e.title) + "</span><span>" + esc(fmtDate(e.date)) + "</span></li>"
+      '<li data-entry="' + esc(e.id) + '"><span class="mini-title">' + esc(e.title) + "</span>" +
+      '<span class="mini-date">' + esc(fmtDate(e.date)) + "</span></li>"
     ).join("");
 
     els.view.innerHTML =
-      '<div class="view-heading"><h2>最近的内容</h2><p>共 ' + list.length + " 条，点击任意一条即可在站内查看。</p></div>" +
-      (list.length ? '<div class="entry-list">' + list.map(entryCard).join("") + "</div>"
-                   : '<div class="empty-state"><div class="big">✦</div>暂时还没有内容</div>') +
-      '<div class="side-panel">' +
-        '<section><div class="section-head"><h2>最近更新</h2></div><ul class="mini-list">' + (recent || "<li>暂无</li>") + "</ul></section>" +
-        '<section><div class="section-head"><h2>热门标签</h2></div><div class="tag-cloud">' + (tagBtns || "<span>暂无</span>") + "</div></section>" +
+      '<section class="hero reveal" style="--i:0">' +
+        '<div class="hero-copy">' +
+          '<p class="eyebrow"><span class="eyebrow-line"></span>CUIC / PERSONAL ARCHIVE</p>' +
+          '<h1 class="hero-title">Cuic的站点<span class="hero-title-en">CUIC · THE STATION</span></h1>' +
+          '<p class="hero-desc">把喜欢的东西，留在这里。<br>作品、记录与收藏，在一页之间慢慢展开。</p>' +
+          '<div class="hero-actions">' +
+            '<button class="btn btn--primary" type="button" data-view-jump="works">进入档案 <span>→</span></button>' +
+            '<button class="btn btn--ghost" type="button" data-scroll="#homeContent">向下浏览 <span>↓</span></button>' +
+          "</div>" +
+          '<div class="hero-meta"><span>NO. 001</span><span>EST. 2026</span><span>' + pad(list.length) + " ENTRIES</span></div>" +
+        "</div>" +
+        '<div class="hero-art" aria-hidden="true">' +
+          '<div class="orbit orbit--one"></div><div class="orbit orbit--two"></div><div class="orbit orbit--three"></div>' +
+          '<div class="hero-core"><span class="hero-core__letter">C</span></div>' +
+          '<i class="hero-spark hero-spark--a"></i><i class="hero-spark hero-spark--b"></i><i class="hero-spark hero-spark--c"></i>' +
+        "</div>" +
+      "</section>" +
+      '<div class="section-divider"><span>RECENT ENTRIES</span></div>' +
+      '<div id="homeContent">' +
+        '<div class="view-heading reveal" style="--i:0"><h2>最近的内容</h2><p>共 ' + list.length + " 条，点击任意一条即可在站内查看。</p></div>" +
+        (list.length ? '<div class="entry-list">' + list.map((e, i) => entryCard(e, i)).join("") + "</div>"
+                     : emptyState("暂时还没有内容")) +
+        '<div class="side-panel">' +
+          '<section class="mini-panel reveal" style="--i:1"><div class="section-head"><h2>最近更新</h2><span class="section-hint">LATEST</span></div>' +
+            '<ul class="mini-list">' + (recent || "<li>暂无</li>") + "</ul></section>" +
+          '<section class="mini-panel reveal" style="--i:2"><div class="section-head"><h2>热门标签</h2><span class="section-hint">TAGS</span></div>' +
+            '<div class="tag-cloud">' + (tagBtns || "<span>暂无</span>") + "</div></section>" +
+        "</div>" +
       "</div>";
   }
 
   function renderWorks() {
     const list = sortedEntries();
     els.view.innerHTML =
-      '<div class="view-heading"><h2>作品</h2><p>这里的内容都可以直接在本站内打开、操作。</p></div>' +
-      (list.length ? '<div class="module-grid">' + list.map(moduleCard).join("") + "</div>"
-                   : '<div class="empty-state">暂时还没有作品</div>');
+      '<div class="view-heading reveal"><p class="detail-kicker">COLLECTION / 001</p><h2>作品</h2><p>这里的内容都可以直接在本站内打开、操作。</p></div>' +
+      (list.length ? '<div class="module-grid">' + list.map((e, i) => moduleCard(e, i)).join("") + "</div>"
+                   : emptyState("暂时还没有作品"));
   }
 
   function renderCategories() {
@@ -172,20 +279,24 @@
     DATA.entries.forEach((e) => { const c = e.category || "未分类"; (map[c] = map[c] || []).push(e); });
     const keys = Object.keys(map).sort();
     els.view.innerHTML =
-      '<div class="view-heading"><h2>分类</h2><p>共 ' + keys.length + " 个分类。</p></div>" +
-      keys.map((c) =>
-        '<section class="section-head"><h2>' + esc(c) + " · " + map[c].length + "</h2></section>" +
-        '<div class="entry-list">' + map[c].sort((a, b) => String(b.date).localeCompare(String(a.date))).map(entryCard).join("") + "</div>"
-      ).join("");
+      '<div class="view-heading reveal"><p class="detail-kicker">INDEX / KINDS</p><h2>分类</h2><p>共 ' + keys.length + " 个分类。</p></div>" +
+      (keys.length ? keys.map((c, i) =>
+        '<section class="group-section reveal" style="--i:' + (i % 4) + '">' +
+          '<div class="section-head"><h2>' + esc(c) + " · " + pad(map[c].length) + "</h2>" +
+          '<span class="section-hint">CATEGORY</span></div>' +
+          '<div class="entry-list">' + map[c].sort((a, b) => String(b.date).localeCompare(String(a.date)))
+            .map((e, j) => entryCard(e, j)).join("") + "</div>" +
+        "</section>"
+      ).join("") : emptyState("暂时还没有分类"));
   }
 
   function renderTags() {
     const tags = hotTags();
     els.view.innerHTML =
-      '<div class="view-heading"><h2>标签</h2><p>点击标签查看相关内容。</p></div>' +
-      '<div class="tag-cloud">' + tags.map((t) =>
+      '<div class="view-heading reveal"><p class="detail-kicker">INDEX / TAGS</p><h2>标签</h2><p>点击标签查看相关内容。</p></div>' +
+      (tags.length ? '<div class="tag-cloud reveal">' + tags.map((t) =>
         '<button type="button" data-tag="' + esc(t.name) + '">' + esc(t.name) + " · " + t.count + "</button>"
-      ).join("") + "</div>";
+      ).join("") + "</div>" : emptyState("暂时还没有标签"));
   }
 
   function renderArchive() {
@@ -193,17 +304,21 @@
     sortedEntries().forEach((e) => { const y = String(e.date).slice(0, 4) || "未标注"; (map[y] = map[y] || []).push(e); });
     const years = Object.keys(map).sort().reverse();
     els.view.innerHTML =
-      '<div class="view-heading"><h2>归档</h2><p>按年份整理的全部内容。</p></div>' +
-      years.map((y) =>
-        '<section class="section-head"><h2>' + esc(y) + " · " + map[y].length + "</h2></section>" +
-        '<div class="entry-list">' + map[y].map(entryCard).join("") + "</div>"
+      '<div class="view-heading reveal"><p class="detail-kicker">INDEX / ARCHIVE</p><h2>归档</h2><p>按年份整理的全部内容。</p></div>' +
+      years.map((y, i) =>
+        '<section class="group-section reveal" style="--i:' + (i % 4) + '">' +
+          '<div class="section-head"><h2>' + esc(y) + " · " + pad(map[y].length) + "</h2>" +
+          '<span class="section-hint">YEAR</span></div>' +
+          '<div class="entry-list">' + map[y].map((e, j) => entryCard(e, j)).join("") + "</div>" +
+        "</section>"
       ).join("");
   }
 
   function renderAbout() {
     const a = DATA.about || {};
     els.view.innerHTML =
-      '<div class="about-card"><h2>' + esc(a.title || "关于") + "</h2>" +
+      '<div class="about-card reveal"><p class="detail-kicker">PROFILE / 001</p>' +
+      "<h2>" + esc(a.title || "关于") + "</h2>" +
       (a.paragraphs || []).map((p) => "<p>" + esc(p) + "</p>").join("") +
       ((a.points && a.points.length) ? "<ul>" + a.points.map((p) => "<li>" + esc(p) + "</li>").join("") + "</ul>" : "") +
       "</div>";
@@ -214,14 +329,15 @@
     if (!e) { renderHome(); return; }
     const tags = (e.tags || []).map((t) => '<span class="entry-tag">' + esc(t) + "</span>").join("");
     els.view.innerHTML =
-      '<div class="detail-head"><div>' +
+      '<div class="detail-head reveal"><div class="detail-title-wrap">' +
+        '<p class="detail-kicker">ARCHIVE / DETAIL</p>' +
         "<h2>" + esc(e.title) + "</h2>" +
         '<div class="entry-meta"><span class="date">' + svg("date") + esc(fmtDate(e.date)) + "</span>" +
         '<div class="entry-tags">' + tags + "</div></div>" +
       '</div><button class="back-btn" type="button" data-back>← 返回</button></div>' +
-      '<iframe class="embed-frame" src="' + esc(e.embed) + '" title="' + esc(e.title) +
-        '" loading="lazy" referrerpolicy="no-referrer"></iframe>' +
-      '<p class="embed-note">上面展示的是该作品的真实页面，可直接在站内操作和浏览。</p>';
+      '<div class="embed-shell reveal" style="--i:1"><iframe class="embed-frame" src="' + esc(e.embed) +
+        '" title="' + esc(e.title) + '" loading="lazy" referrerpolicy="no-referrer"></iframe></div>' +
+      '<p class="embed-note reveal" style="--i:2">上面展示的是该作品的真实页面，可直接在站内操作和浏览。</p>';
     currentView = "detail";
     updateNav();
   }
@@ -236,9 +352,9 @@
   function renderFiltered(tag) {
     const list = sortedEntries().filter((e) => (e.tags || []).indexOf(tag) !== -1);
     els.view.innerHTML =
-      '<div class="view-heading"><h2>标签：' + esc(tag) + "</h2><p>共 " + list.length + " 条相关内容。</p></div>" +
-      (list.length ? '<div class="entry-list">' + list.map(entryCard).join("") + "</div>"
-                   : '<div class="empty-state">该标签下暂无内容</div>');
+      '<div class="view-heading reveal"><p class="detail-kicker">INDEX / TAG</p><h2>标签：' + esc(tag) + "</h2><p>共 " + list.length + " 条相关内容。</p></div>" +
+      (list.length ? '<div class="entry-list">' + list.map((e, i) => entryCard(e, i)).join("") + "</div>"
+                   : emptyState("该标签下暂无内容"));
     currentView = "tag:" + tag;
     updateNav();
   }
@@ -250,9 +366,9 @@
       return hay.indexOf(q) !== -1;
     });
     els.view.innerHTML =
-      '<div class="view-heading"><h2>搜索结果</h2><p>关键词「' + esc(keyword) + "」共匹配 " + list.length + " 条。</p></div>" +
-      (list.length ? '<div class="entry-list">' + list.map(entryCard).join("") + "</div>"
-                   : '<div class="empty-state">没有匹配的内容，换个关键词试试</div>');
+      '<div class="view-heading reveal"><p class="detail-kicker">INDEX / SEARCH</p><h2>搜索结果</h2><p>关键词「' + esc(keyword) + "」共匹配 " + list.length + " 条。</p></div>" +
+      (list.length ? '<div class="entry-list">' + list.map((e, i) => entryCard(e, i)).join("") + "</div>"
+                   : emptyState("没有匹配的内容，换个关键词试试"));
     currentView = "search";
     updateNav();
   }
@@ -267,19 +383,20 @@
       case "about": renderAbout(); break;
       default:
         if (currentView.indexOf("tag:") === 0) renderFiltered(currentView.slice(4));
-        else if (currentView === "detail") renderHome();
         else renderHome();
     }
+    observeReveals();
   }
 
   function go(view) {
-    currentView = view;
-    keyword = "";
-    els.search.value = "";
-    closeSidebar();
-    render();
-    updateNav();
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    transitionTo(() => {
+      currentView = view;
+      keyword = "";
+      els.search.value = "";
+      closeSidebar();
+      render();
+      updateNav();
+    });
   }
 
   /* ---------- 事件 ---------- */
@@ -289,11 +406,41 @@
   });
 
   els.view.addEventListener("click", (e) => {
+    const expandBtn = e.target.closest("[data-expand]");
+    if (expandBtn) {
+      e.stopPropagation();
+      const card = expandBtn.closest(".entry");
+      if (!card) return;
+      const open = card.classList.toggle("expanded");
+      expandBtn.setAttribute("aria-expanded", String(open));
+      expandBtn.innerHTML = open ? '收起 <span>↑</span>' : '展开 <span>↓</span>';
+      return;
+    }
+
+    const jump = e.target.closest("[data-view-jump]");
+    if (jump) { go(jump.getAttribute("data-view-jump")); return; }
+
+    const scrollBtn = e.target.closest("[data-scroll]");
+    if (scrollBtn) {
+      const target = document.querySelector(scrollBtn.getAttribute("data-scroll"));
+      if (target) target.scrollIntoView({ behavior: reduceMotion() ? "auto" : "smooth", block: "start" });
+      return;
+    }
+
     if (e.target.closest("[data-back]")) { go("works"); return; }
+
     const tagBtn = e.target.closest("[data-tag]");
-    if (tagBtn) { currentView = "tag:" + tagBtn.getAttribute("data-tag"); render(); updateNav(); return; }
+    if (tagBtn) {
+      const tag = tagBtn.getAttribute("data-tag");
+      transitionTo(() => { currentView = "tag:" + tag; render(); updateNav(); });
+      return;
+    }
+
     const card = e.target.closest("[data-entry]");
-    if (card) { renderDetail(card.getAttribute("data-entry")); window.scrollTo({ top: 0, behavior: "smooth" }); }
+    if (card) {
+      const id = card.getAttribute("data-entry");
+      transitionTo(() => renderDetail(id));
+    }
   });
 
   let searchTimer = null;
@@ -301,13 +448,29 @@
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => {
       keyword = els.search.value.trim();
-      if (keyword) renderSearch();
+      if (keyword) { renderSearch(); pulseView(); }
       else go("home");
     }, 180);
   });
+
+  /* ---------- 轻视差 ---------- */
+  let ticking = false;
+  window.addEventListener("scroll", () => {
+    if (ticking || reduceMotion()) return;
+    ticking = true;
+    requestAnimationFrame(() => {
+      const art = els.view.querySelector(".hero-art");
+      if (art) {
+        const shift = Math.min(window.scrollY, 600) * 0.09;
+        art.style.setProperty("--shift", shift.toFixed(1) + "px");
+      }
+      ticking = false;
+    });
+  }, { passive: true });
 
   /* ---------- 启动 ---------- */
   initTheme();
   renderChrome();
   render();
+  pulseView();
 })();

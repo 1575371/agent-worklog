@@ -3,18 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>崔超的小站</title>
-  <meta name="description" content="崔超的小站：作品、记录与学习收藏，一页浏览。">
+  <title>Cuic的站点</title>
+  <meta name="description" content="Cuic的站点：作品、记录与学习收藏，一页浏览。">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <div class="atmosphere" aria-hidden="true">
+    <div class="atmosphere__glow atmosphere__glow--a"></div>
+    <div class="atmosphere__glow atmosphere__glow--b"></div>
+    <div class="atmosphere__rule"></div>
+    <div class="atmosphere__grain"></div>
+  </div>
+
   <div class="layout">
-    <aside class="sidebar" id="sidebar">
+    <aside class="sidebar" id="sidebar" aria-label="站点导航">
       <div class="sidebar-top">
         <div class="profile">
-          <div class="avatar" id="avatar" aria-hidden="true">崔</div>
+          <div class="avatar" id="avatar" aria-hidden="true">C</div>
           <div class="profile-meta">
-            <h1 class="site-name" id="siteName">崔超的小站</h1>
+            <h1 class="site-name" id="siteName">Cuic的站点</h1>
             <p class="site-tagline" id="siteTagline">把喜欢的东西，留在这里。</p>
           </div>
         </div>
@@ -24,7 +31,7 @@
 
       <div class="sidebar-bottom">
         <div class="theme-box">
-          <span class="theme-label">主题</span>
+          <span class="theme-label">主题 / THEME</span>
           <div class="theme-options" id="themeOptions" role="group" aria-label="主题设置">
             <button type="button" class="theme-btn" data-theme="dark">深色</button>
             <button type="button" class="theme-btn" data-theme="light">浅色</button>
@@ -38,7 +45,7 @@
     <div class="main">
       <header class="topbar">
         <div class="topbar-left">
-          <button class="menu-toggle" id="menuToggle" type="button" aria-label="展开导航">☰</button>
+          <button class="menu-toggle" id="menuToggle" type="button" aria-label="展开导航" aria-expanded="false">☰</button>
           <div class="breadcrumb" id="breadcrumb" aria-label="面包屑"></div>
         </div>
         <div class="search-wrap">
@@ -53,6 +60,7 @@
     </div>
   </div>
 
+  <div class="page-curtain" id="pageCurtain" aria-hidden="true" hidden></div>
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
   <div class="scrim" id="scrim" hidden></div>
 
