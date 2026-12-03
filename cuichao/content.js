@@ -7,8 +7,8 @@ window.SITE = {
     established: "2026"
   },
   music: {
-    src: "music/enya-anywhere-is.mp4",
-    title: "Enya — Anywhere Is"
+    src: "music/enya-cinematic-beauty.mp4",
+    title: "Enya — Cinematic Beauty"
   },
   nav: [
     { id: "home", label: "首页", en: "HOME" },
