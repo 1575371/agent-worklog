@@ -95,6 +95,14 @@
     </div>
   </section>
 
+  <div class="music-player" id="musicPlayer">
+    <button class="vinyl-button" id="musicToggle" type="button" aria-label="播放音乐" aria-pressed="false" data-label="播放音乐">
+      <span class="vinyl-button__disc" aria-hidden="true"><span></span></span>
+    </button>
+    <span class="music-player__hint" id="musicHint" role="status"></span>
+  </div>
+  <audio id="siteMusic" loop preload="none"></audio>
+
   <div class="page-curtain" id="pageCurtain" aria-hidden="true"><span>CUIC</span></div>
   <div class="cursor" id="cursor" aria-hidden="true"></div>
   <div class="sr-only" id="announcer" aria-live="polite"></div>

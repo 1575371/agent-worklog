@@ -6,6 +6,10 @@ window.SITE = {
     edition: "VOL. 01",
     established: "2026"
   },
+  music: {
+    src: "music/track.mp4",
+    title: "Cuic 的背景音乐"
+  },
   nav: [
     { id: "home", label: "首页", en: "HOME" },
     { id: "works", label: "作品", en: "WORKS" },

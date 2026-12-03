@@ -41,6 +41,53 @@
     setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
   });
 
+  /* ---------- 音乐唱片 ---------- */
+  const music = $("siteMusic");
+  const musicToggle = $("musicToggle");
+  const musicHint = $("musicHint");
+  let musicHintTimer = null;
+  if (DATA.music && DATA.music.src) music.src = DATA.music.src;
+  music.volume = 0.55;
+
+  function setMusicState(playing) {
+    musicToggle.classList.toggle("is-playing", playing);
+    musicToggle.setAttribute("aria-pressed", String(playing));
+    const label = playing ? "关闭音乐" : "播放音乐";
+    musicToggle.setAttribute("aria-label", label);
+    musicToggle.dataset.label = label;
+    musicToggle.title = label;
+  }
+
+  function showMusicHint(message) {
+    clearTimeout(musicHintTimer);
+    musicHint.textContent = message;
+    musicHint.classList.add("is-visible");
+    musicHintTimer = setTimeout(() => musicHint.classList.remove("is-visible"), 3200);
+  }
+
+  musicToggle.addEventListener("click", async () => {
+    if (!music.getAttribute("src")) {
+      showMusicHint("请在 content.js 中配置音乐文件路径");
+      return;
+    }
+    if (!music.paused) {
+      music.pause();
+      return;
+    }
+    try {
+      await music.play();
+    } catch (error) {
+      setMusicState(false);
+      showMusicHint("音乐暂不可用，请检查 music/track.mp4");
+    }
+  });
+  music.addEventListener("playing", () => setMusicState(true));
+  music.addEventListener("pause", () => setMusicState(false));
+  music.addEventListener("error", () => {
+    setMusicState(false);
+    showMusicHint("音乐暂不可用，请检查 music/track.mp4");
+  });
+
   /* ---------- 导航外壳 ---------- */
   const navMarkup = () => DATA.nav.map((item) =>
     '<button class="nav-item" type="button" data-nav="' + esc(item.id) + '">' +
