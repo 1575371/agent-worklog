@@ -1,7 +1,7 @@
 /*
  * Cuic的站点 — 交互逻辑
  * 保留原有的导航视图、主题切换、搜索、标签筛选、详情内嵌与移动端抽屉；
- * 增加档案式入场/转场、滚动显现、摘要展开与首页抽象主视觉。
+ * 增加档案式入场/转场、滚动显现、摘要展开、首页抽象主视觉与站内作品展示。
  */
 (() => {
   "use strict";
@@ -23,7 +23,7 @@
   };
 
   const NAV_SUB = {
-    home: "INDEX", works: "WORKS", categories: "KINDS",
+    home: "INDEX", works: "WORKS", showcase: "SHOW", categories: "KINDS",
     tags: "TAGS", archive: "ARCHIVE", about: "ABOUT"
   };
 
@@ -34,7 +34,8 @@
     tag: '<path d="M20 13 12 21 3 12V4h8z"/><circle cx="7.5" cy="8" r="1.3"/>',
     archive: '<rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8"/><path d="M10 12h4"/>',
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="8" r=".8" fill="currentColor" stroke="none"/>',
-    date: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'
+    date: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    slide: '<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M3 9h18"/><path d="m10 12.5 4 2-4 2z"/>'
   };
 
   let currentView = "home";
@@ -43,6 +44,9 @@
   let transitionTimer = null;
   let curtainTimer = null;
   let revealObserver = null;
+  let slideIndex = 0;
+  let slideBusy = false;
+  let slideTimer = null;
 
   /* ---------- 工具 ---------- */
   function esc(s) {
@@ -168,6 +172,7 @@
       b.classList.toggle("active", active);
       if (active) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
     });
+    document.body.classList.toggle("view-showcase", currentView === "showcase");
     const label = (DATA.nav.find((n) => n.id === currentView) || {}).label || "首页";
     els.breadcrumb.innerHTML = '<span>CUIC ARCHIVE</span>' +
       (currentView === "home" ? "" : '<span class="sep">/</span><span class="cur">' + esc(label) + "</span>");
@@ -270,9 +275,123 @@
     const list = sortedEntries();
     els.view.innerHTML =
       '<div class="view-heading reveal"><p class="detail-kicker">COLLECTION / 001</p><h2>作品</h2><p>这里的内容都可以直接在本站内打开、操作。</p>' +
-        '<a class="btn btn--ghost works-showcase-link" href="showcase.html">幻灯片展示 <span>→</span></a></div>' +
+        '<button class="btn btn--ghost" type="button" data-view-jump="showcase">进入作品展示 <span>→</span></button></div>' +
       (list.length ? '<div class="module-grid">' + list.map((e, i) => moduleCard(e, i)).join("") + "</div>"
                    : emptyState("暂时还没有作品"));
+  }
+
+  /* ---------- 站内作品展示：每页一屏 ---------- */
+  function showSlideEls() {
+    return Array.from(els.view.querySelectorAll(".show-slide"));
+  }
+
+  function renderShowcase() {
+    const list = sortedEntries().filter((e) => e.slideImage);
+    if (!list.length) {
+      els.view.innerHTML = emptyState("暂时还没有可展示的作品");
+      return;
+    }
+    if (slideIndex >= list.length) slideIndex = 0;
+    clearTimeout(slideTimer);
+    slideBusy = false;
+
+    const slides = list.map((e, i) => {
+      const title = e.slideTitle || e.title;
+      const subtitle = e.slideSubtitle || "";
+      const highlights = (e.slideHighlights || []).map((h, j) =>
+        '<li><span>' + pad(j + 1) + "</span>" + esc(h) + "</li>").join("");
+      const tags = (e.tags || []).slice(0, 4).map((t) => "<span>" + esc(t) + "</span>").join("");
+      return '<section class="show-slide' + (i === slideIndex ? " is-active" : "") + '" data-slide="' + i +
+          '" aria-label="第 ' + (i + 1) + " 页：" + esc(title) + '">' +
+        '<div class="show-copy">' +
+          '<p class="show-kicker"><span>' + pad(i + 1) + "</span> SELECTED WORK / " + pad(list.length) + "</p>" +
+          '<h3 class="show-title">' + esc(title) + (subtitle ? "<span>" + esc(subtitle) + "</span>" : "") + "</h3>" +
+          '<p class="show-meta">' + esc(fmtDate(e.date)) + " · 作品</p>" +
+          '<p class="show-desc">' + esc(e.summary) + "</p>" +
+          (highlights ? '<ul class="show-highlights">' + highlights + "</ul>" : "") +
+          '<div class="show-tags">' + tags + "</div>" +
+          '<button class="btn btn--primary show-open" type="button" data-entry="' + esc(e.id) +
+            '">查看作品 <span>→</span></button>' +
+        "</div>" +
+        '<figure class="show-visual" data-slide-visual>' +
+          '<div class="show-frame"><img src="' + esc(e.slideImage) + '" alt="' +
+            esc(e.slideCaption || title) + '" loading="' + (i === 0 ? "eager" : "lazy") + '"></div>' +
+          "<figcaption>" + esc(e.slideCaption || ("FIG. " + pad(i + 1))) + "</figcaption>" +
+          '<span class="show-hint">点击画面继续 →</span>' +
+        "</figure>" +
+      "</section>";
+    }).join("");
+
+    const dots = list.map((e, i) =>
+      '<button class="show-dot' + (i === slideIndex ? " is-active" : "") + '" type="button" data-slide-go="' + i +
+      '" role="tab" aria-selected="' + (i === slideIndex) + '" aria-label="第 ' + (i + 1) + ' 页"></button>'
+    ).join("");
+
+    els.view.innerHTML =
+      '<div class="show-wrap">' +
+        '<div class="view-heading reveal"><p class="detail-kicker">SHOWCASE / SELECTED</p><h2>作品展示</h2>' +
+          "<p>每页一个作品，点击画面、使用方向键或左右滑动切换。</p></div>" +
+        '<div class="showcase-deck" id="showcaseDeck">' + slides + "</div>" +
+        '<div class="show-controls">' +
+          '<div class="show-progress" role="tablist" aria-label="作品展示进度">' + dots + "</div>" +
+          '<span class="show-count" id="showCount">' + pad(slideIndex + 1) + " / " + pad(list.length) + "</span>" +
+          '<div class="show-nav">' +
+            '<button class="nav-btn" type="button" data-slide-prev aria-label="上一页">← <span>上一页</span></button>' +
+            '<button class="nav-btn nav-btn--next" type="button" data-slide-next aria-label="下一页"><span>下一页</span> →</button>' +
+          "</div>" +
+        "</div>" +
+        '<div class="sr-only" id="showAnnouncer" aria-live="polite"></div>' +
+      "</div>";
+  }
+
+  function updateShowcaseUI() {
+    const slides = showSlideEls();
+    if (!slides.length) return;
+    slides.forEach((s, i) => s.classList.toggle("is-active", i === slideIndex));
+    els.view.querySelectorAll(".show-dot").forEach((dot, i) => {
+      const on = i === slideIndex;
+      dot.classList.toggle("is-active", on);
+      dot.setAttribute("aria-selected", String(on));
+    });
+    const count = $("showCount");
+    if (count) count.textContent = pad(slideIndex + 1) + " / " + pad(slides.length);
+    const announcer = $("showAnnouncer");
+    if (announcer) {
+      const title = (slides[slideIndex].querySelector(".show-title") || {}).innerText || "作品";
+      announcer.textContent = "第 " + (slideIndex + 1) + " 页，共 " + slides.length + " 页：" + title.replace(/\s+/g, " ");
+    }
+  }
+
+  function goShowcaseTo(index, dir) {
+    const slides = showSlideEls();
+    if (currentView !== "showcase" || slideBusy || index < 0 || index >= slides.length || index === slideIndex) return;
+    const outgoing = slides[slideIndex];
+    const incoming = slides[index];
+    if (reduceMotion()) {
+      slideIndex = index;
+      updateShowcaseUI();
+      return;
+    }
+    slideBusy = true;
+    const enterClass = dir > 0 ? "enter-next" : "enter-prev";
+    const exitClass = dir > 0 ? "exit-next" : "exit-prev";
+    incoming.classList.add(enterClass);
+    outgoing.classList.add(exitClass);
+    void incoming.offsetWidth;
+    slideIndex = index;
+    updateShowcaseUI();
+    requestAnimationFrame(() => incoming.classList.remove(enterClass));
+    clearTimeout(slideTimer);
+    slideTimer = setTimeout(() => {
+      outgoing.classList.remove(exitClass);
+      slideBusy = false;
+    }, 660);
+  }
+
+  function goShowcase(dir) {
+    const slides = showSlideEls();
+    if (!slides.length) return;
+    goShowcaseTo((slideIndex + dir + slides.length) % slides.length, dir);
   }
 
   function renderCategories() {
@@ -378,6 +497,7 @@
     switch (currentView) {
       case "home": renderHome(); break;
       case "works": renderWorks(); break;
+      case "showcase": renderShowcase(); break;
       case "categories": renderCategories(); break;
       case "tags": renderTags(); break;
       case "archive": renderArchive(); break;
@@ -392,6 +512,7 @@
   function go(view) {
     transitionTo(() => {
       currentView = view;
+      if (view === "showcase") slideIndex = 0;
       keyword = "";
       els.search.value = "";
       closeSidebar();
@@ -407,6 +528,18 @@
   });
 
   els.view.addEventListener("click", (e) => {
+    const slidePrev = e.target.closest("[data-slide-prev]");
+    if (slidePrev) { goShowcase(-1); return; }
+    const slideNext = e.target.closest("[data-slide-next]");
+    if (slideNext) { goShowcase(1); return; }
+    const slideDot = e.target.closest("[data-slide-go]");
+    if (slideDot) {
+      const target = Number(slideDot.getAttribute("data-slide-go"));
+      goShowcaseTo(target, target > slideIndex ? 1 : -1);
+      return;
+    }
+    if (e.target.closest("[data-slide-visual]")) { goShowcase(1); return; }
+
     const expandBtn = e.target.closest("[data-expand]");
     if (expandBtn) {
       e.stopPropagation();
@@ -453,6 +586,42 @@
       else go("home");
     }, 180);
   });
+
+  /* ---------- 作品展示：键盘 / 滚轮 / 触摸 ---------- */
+  document.addEventListener("keydown", (e) => {
+    if (currentView !== "showcase") return;
+    const onControl = e.target && e.target.closest && e.target.closest("a, button, input, textarea");
+    if (e.key === "ArrowRight" || e.key === "PageDown") { e.preventDefault(); goShowcase(1); }
+    else if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); goShowcase(-1); }
+    else if (e.key === " " && !onControl) { e.preventDefault(); goShowcase(1); }
+  });
+
+  let slideWheelLock = false;
+  window.addEventListener("wheel", (e) => {
+    if (currentView !== "showcase" || slideBusy || slideWheelLock || window.innerWidth <= 860) return;
+    if (Math.abs(e.deltaY) < 18) return;
+    const deck = $("showcaseDeck");
+    if (deck && e.target && !deck.contains(e.target)) return;
+    slideWheelLock = true;
+    goShowcase(e.deltaY > 0 ? 1 : -1);
+    setTimeout(() => { slideWheelLock = false; }, 720);
+  }, { passive: true });
+
+  let touchX = null;
+  let touchY = null;
+  els.view.addEventListener("touchstart", (e) => {
+    if (currentView !== "showcase" || !e.target.closest(".show-slide")) return;
+    touchX = e.changedTouches[0].clientX;
+    touchY = e.changedTouches[0].clientY;
+  }, { passive: true });
+  els.view.addEventListener("touchend", (e) => {
+    if (touchX === null || currentView !== "showcase") return;
+    const dx = e.changedTouches[0].clientX - touchX;
+    const dy = e.changedTouches[0].clientY - touchY;
+    if (Math.abs(dx) > 52 && Math.abs(dx) > Math.abs(dy) * 1.3) goShowcase(dx < 0 ? 1 : -1);
+    touchX = null;
+    touchY = null;
+  }, { passive: true });
 
   /* ---------- 轻视差 ---------- */
   let ticking = false;

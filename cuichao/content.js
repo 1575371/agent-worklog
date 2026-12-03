@@ -16,6 +16,8 @@
  *   color    卡片封面渐变色（两个 CSS 颜色，如 ["#2f6b5f","#4f9b86"]）
  *   embed    要内嵌展示的真实页面地址（不会以文本形式出现在页面上）
  *   kind     展示形态："iframe"（整页内嵌）或 "panel"（留作以后扩展）
+ *   slideImage / slideTitle / slideSubtitle / slideCaption / slideHighlights
+ *            可选的「展示」视图字段：全屏作品页使用的配图、标题与亮点
  *
  * 首页列表、作品网格、最近更新、热门标签、分类页、标签页、归档页、
  * 站内搜索，全部从这一个数组自动派生，无需改动 index.html / app.js。
@@ -34,6 +36,7 @@ window.SITE = {
   nav: [
     { id: "home", label: "首页", icon: "home" },
     { id: "works", label: "作品", icon: "grid" },
+    { id: "showcase", label: "展示", icon: "slide" },
     { id: "categories", label: "分类", icon: "folder" },
     { id: "tags", label: "标签", icon: "tag" },
     { id: "archive", label: "归档", icon: "archive" },
@@ -63,6 +66,11 @@ window.SITE = {
       tags: ["MLP", "XOR", "反向传播", "神经网络", "游戏化学习"],
       icon: "神",
       color: ["#2f6b5f", "#57a68f"],
+      slideTitle: "神经网络训练营",
+      slideSubtitle: "MLP 闯关游戏",
+      slideImage: "assets/mlp-slide.png",
+      slideCaption: "FIG. 01 — 五关训练路径 / XOR 决策边界",
+      slideHighlights: ["5 个渐进式训练关卡", "可调权重与学习率", "XOR 决策边界可视化", "边玩边理解反向传播"],
       embed: "https://1575371.github.io/learning/",
       kind: "iframe"
     },
@@ -75,6 +83,11 @@ window.SITE = {
       tags: ["Trae", "DeepSeek", "WorkBuddy", "AI Agent", "工作档案"],
       icon: "档",
       color: ["#3b52a6", "#6b7cd6"],
+      slideTitle: "Agent 工作档案",
+      slideSubtitle: "协作记录与成效归档",
+      slideImage: "assets/agent-slide.png",
+      slideCaption: "FIG. 02 — 工作档案 / 双 Agent 协作时间线",
+      slideHighlights: ["双 Agent 协作过程记录", "工作与成效一页归档", "页面内直接编辑内容", "本地自动保存与备份"],
       embed: "https://1575371.github.io/agent-worklog/",
       kind: "iframe"
     }

@@ -4,8 +4,6 @@
 
 Cuic的站点（网址收藏）：<https://1575371.github.io/agent-worklog/cuichao/>
 
-作品幻灯片展示：<https://1575371.github.io/agent-worklog/cuichao/showcase.html>
-
 一个单页作品集网站，用来记录：
 
 1. 使用的 Agent：Trae、DeepSeek Harness
@@ -63,10 +61,7 @@ Trae 和 DeepSeek Harness 的介绍是静态文案，直接在 `index.html` 中�
 │   ├── styles.css
 │   ├── app.js
 │   ├── content.js
-│   ├── showcase.html   # 作品幻灯片展示页
-│   ├── showcase.css
-│   ├── showcase.js
-│   └── assets/         # 两张作品配图
+│   └── assets/         # 站内作品展示配图
 └── README.md
 ```
 
