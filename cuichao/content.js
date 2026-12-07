@@ -7,8 +7,12 @@ window.SITE = {
     established: "2026"
   },
   music: {
-    src: "music/enya-cinematic-beauty.mp4",
-    title: "Enya — Cinematic Beauty"
+    src: "music/pachelbel-canon-in-d.mp3",
+    title: "Pachelbel — Canon in D Major",
+    artist: "Kevin MacLeod (incompetech.com)",
+    license: "CC BY 3.0",
+    licenseUrl: "https://creativecommons.org/licenses/by/3.0/",
+    source: "https://commons.wikimedia.org/wiki/File:Canon_in_D_Major_(ISRC_USUAN1100301).mp3"
   },
   nav: [
     { id: "home", label: "首页", en: "HOME" },

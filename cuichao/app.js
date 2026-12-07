@@ -46,7 +46,12 @@
   const musicToggle = $("musicToggle");
   const musicHint = $("musicHint");
   const musicSource = DATA.music && DATA.music.src ? DATA.music.src : "";
+  const musicTitle = DATA.music && DATA.music.title ? DATA.music.title : musicSource;
+  const musicArtist = DATA.music && DATA.music.artist ? DATA.music.artist : "";
+  const musicLicense = DATA.music && DATA.music.license ? DATA.music.license : "";
+  const musicCredit = [musicArtist, musicLicense].filter(Boolean).join(" · ");
   let musicHintTimer = null;
+  let musicAnnounced = false;
   if (musicSource) music.src = musicSource;
   music.volume = 0.55;
 
@@ -56,7 +61,7 @@
     const label = playing ? "关闭音乐" : "播放音乐";
     musicToggle.setAttribute("aria-label", label);
     musicToggle.dataset.label = label;
-    musicToggle.title = label;
+    musicToggle.title = playing && musicCredit ? musicTitle + " — " + musicCredit : label;
   }
 
   function showMusicHint(message) {
@@ -82,11 +87,17 @@
       showMusicHint("音乐暂不可用，请检查 " + musicSource);
     }
   });
-  music.addEventListener("playing", () => setMusicState(true));
+  music.addEventListener("playing", () => {
+    setMusicState(true);
+    if (!musicAnnounced) {
+      musicAnnounced = true;
+      showMusicHint([ "正在播放：" + musicTitle, musicCredit ].filter(Boolean).join(" · "));
+    }
+  });
   music.addEventListener("pause", () => setMusicState(false));
   music.addEventListener("error", () => {
     setMusicState(false);
-    showMusicHint("音乐暂不可用，请检查 music/track.mp4");
+    showMusicHint("音乐暂不可用，请检查 " + musicSource);
   });
 
   /* ---------- 导航外壳 ---------- */
