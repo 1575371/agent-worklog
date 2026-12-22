@@ -87,3 +87,16 @@ Trae 和 DeepSeek Harness 的介绍是静态文案，直接在 `index.html` 中�
 - 搜索支持 `Ctrl / Cmd + K`，作品在站内阅读层直接打开
 - 动效包含开场翻阅、遮罩转场、滚动显现与轻微光标跟随，并兼容减少动态效果设置
 - 所有装饰图形均由 CSS / SVG 绘制，无外部框架或字体依赖
+
+## AI对抗式游戏体验（tank-arena/）
+
+`cuichao/` 站点中的快捷入口「AI对抗式游戏体验」指向：
+
+<https://1575371.github.io/agent-worklog/tank-arena/public/offline.html>
+
+这是一个完整的双坦对战原型：玩家用键盘操控「赤焰」，内置程序 AI 驾驶「苍蓝」自动应战。
+
+- **直接玩**：打开上面的网址即可。GitHub Pages 是静态托管，因此入口使用零依赖的单文件离线版 `public/offline.html`，无需服务端、无需登录。
+- **本地完整运行**：进入 `tank-arena/`，执行 `npm start`，打开 <http://127.0.0.1:3000>。这样可以使用外部 AI 控制 API、SSE 状态流与在线控制台。
+- **说明文档**：详见 `tank-arena/README.md`、`tank-arena/docs/API.md`、`tank-arena/docs/CONTROL.md`。
+- **源码结构**：`tank-arena/src/` 已按入口 / 应用 / 配置 / 核心 / 数据 / 服务 / HTTP 分层组织；`tank-arena/public/` 为前端静态资源；`tank-arena/test/` 为自动化测试（56 项）。

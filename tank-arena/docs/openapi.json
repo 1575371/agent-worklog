@@ -1,0 +1,2027 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "像素装甲 · Tank Arena External AI API",
+    "version": "1.3.0",
+    "description": "服务端权威的双坦对战原型接口。默认对手是本地程序 AI（三档预设，离线可用）；外部 AI 通过 GET /api/ai/capabilities 自发现控制契约，通过 POST /api/ai/control 显式接管或交还，再用 POST /api/ai/command 操控 AI 坦克（苍蓝）。GET /api/ai/profile 与 POST /api/ai/profile 查询/切换本地行为预设。详细用法见 docs/CONTROL.md。"
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:3000",
+      "description": "本地默认服务"
+    }
+  ],
+  "tags": [
+    {
+      "name": "State",
+      "description": "查询对局状态与地图"
+    },
+    {
+      "name": "AI Control",
+      "description": "外部 AI 接管 / 交还 / 操控苍蓝坦克"
+    },
+    {
+      "name": "Game",
+      "description": "对局管理与玩家输入"
+    },
+    {
+      "name": "AI Model",
+      "description": "服务端调用 DeepSeek 模型（API Key 只从环境变量或 config.local.json 读取）"
+    }
+  ],
+  "paths": {
+    "/api": {
+      "get": {
+        "tags": [
+          "State"
+        ],
+        "summary": "接口索引",
+        "description": "返回服务信息、端点列表以及五条指令的参数与效果摘要，供外部 AI 启动时自描述。",
+        "responses": {
+          "200": {
+            "description": "接口索引",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/health": {
+      "get": {
+        "tags": [
+          "State"
+        ],
+        "summary": "健康检查",
+        "responses": {
+          "200": {
+            "description": "服务状态",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "service": {
+                      "type": "string",
+                      "example": "tank-arena"
+                    },
+                    "version": {
+                      "type": "string",
+                      "example": "1.0.0"
+                    },
+                    "status": {
+                      "type": "string",
+                      "example": "up"
+                    },
+                    "time": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "uptimeSec": {
+                      "type": "integer"
+                    },
+                    "matchId": {
+                      "type": "integer"
+                    },
+                    "tick": {
+                      "type": "integer"
+                    },
+                    "phase": {
+                      "type": "string",
+                      "enum": [
+                        "playing",
+                        "gameover"
+                      ]
+                    },
+                    "paused": {
+                      "type": "boolean"
+                    },
+                    "sseClients": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "service",
+                    "version",
+                    "status"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/state": {
+      "get": {
+        "tags": [
+          "State"
+        ],
+        "summary": "查询完整对局状态",
+        "description": "返回权威快照：对局元信息、竞技场、规则、地图 grid、双方坦克、在场炮弹与最近 14 条事件。",
+        "responses": {
+          "200": {
+            "description": "完整状态",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/State"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/stream": {
+      "get": {
+        "tags": [
+          "State"
+        ],
+        "summary": "SSE 状态流",
+        "description": "text/event-stream。连接后立即推送一帧完整状态，之后状态变化时每 tick 推送 `data: {...}\\n\\n`（约 60Hz）；每 15 秒发送 `: ping` 注释帧。",
+        "responses": {
+          "200": {
+            "description": "SSE 事件流",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ai/command": {
+      "post": {
+        "tags": [
+          "AI Control"
+        ],
+        "summary": "控制 AI 坦克（苍蓝）",
+        "description": "指令：move（移动，可带 durationMs 定时）/ stop（停止）/ turn（原地转向 90°）/ fire（开火）/ auto（交还内置程序 AI，等价于 POST /api/ai/control {\"mode\":\"builtin\"}）。默认对手是内置程序 AI，推荐先用 /api/ai/control 显式接管；任意非 auto 指令仍会隐式接管。可选 owner / force 用于控制权校验。检查顺序：400 参数错误 → 409 GAME_OVER → 409 GAME_PAUSED → 409 TANK_DESTROYED（auto 除外）→ 409 CONTROL_HELD。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiCommandRequest"
+              },
+              "examples": {
+                "moveTimed": {
+                  "summary": "定时移动 600ms",
+                  "value": {
+                    "action": "move",
+                    "direction": "left",
+                    "durationMs": 600
+                  }
+                },
+                "movePersistent": {
+                  "summary": "持续移动直到 stop",
+                  "value": {
+                    "action": "move",
+                    "direction": "up"
+                  }
+                },
+                "stop": {
+                  "summary": "停止",
+                  "value": {
+                    "action": "stop"
+                  }
+                },
+                "turnLeft": {
+                  "summary": "原地左转 90°",
+                  "value": {
+                    "action": "turn",
+                    "direction": "left"
+                  }
+                },
+                "fire": {
+                  "summary": "开火",
+                  "value": {
+                    "action": "fire"
+                  }
+                },
+                "auto": {
+                  "summary": "交还内置 AI",
+                  "value": {
+                    "action": "auto"
+                  }
+                },
+                "withOwner": {
+                  "summary": "携带 owner 的指令",
+                  "value": {
+                    "action": "move",
+                    "direction": "left",
+                    "durationMs": 600,
+                    "owner": "my-bot"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "指令被接受（fire 可能因冷却/上限未实际开火，需检查 result.fired）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiCommandResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数错误：INVALID_JSON / INVALID_BODY / INVALID_ACTION / INVALID_DIRECTION / INVALID_DURATION / INVALID_OWNER / INVALID_FORCE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "状态冲突：GAME_OVER / GAME_PAUSED / TANK_DESTROYED / CONTROL_HELD",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "请求体超过 16KB（PAYLOAD_TOO_LARGE）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误（INTERNAL_ERROR）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/reset": {
+      "post": {
+        "tags": [
+          "Game"
+        ],
+        "summary": "重开对局",
+        "description": "重置地图、比分、位置、炮弹，并把控制权交回内置程序 AI（owner 清空）。请求体可省略（空体或 {} 均可）；可选 {\"mapId\":\"...\"} 切换地图，缺省沿用当前地图。matchId 递增，tick 归零，事件 seq 保持全局递增。",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "mapId": {
+                    "type": "string",
+                    "enum": [
+                      "fortress",
+                      "maze",
+                      "crossing"
+                    ],
+                    "description": "可选：切换地图；缺省沿用当前地图"
+                  }
+                }
+              },
+              "examples": {
+                "keep": {
+                  "summary": "沿用当前地图",
+                  "value": {}
+                },
+                "switch": {
+                  "summary": "切换地图",
+                  "value": {
+                    "mapId": "maze"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "新对局完整状态（额外带 reset: true）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/State"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "reset": {
+                          "type": "boolean",
+                          "example": true
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_JSON / INVALID_BODY / INVALID_MAP（未知 mapId，details.allowed 列出可选值）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/game/pause": {
+      "post": {
+        "tags": [
+          "Game"
+        ],
+        "summary": "暂停 / 继续对局",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "paused"
+                ],
+                "properties": {
+                  "paused": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "暂停状态",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "paused": {
+                      "type": "boolean"
+                    },
+                    "unchanged": {
+                      "type": "boolean"
+                    },
+                    "tick": {
+                      "type": "integer"
+                    },
+                    "matchId": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_PAUSED / INVALID_JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "GAME_OVER（对局已结束，无法暂停）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/player/input": {
+      "post": {
+        "tags": [
+          "Game"
+        ],
+        "summary": "浏览器玩家输入（键盘）",
+        "description": "供游戏页面把键盘状态上报给服务端，不是给外部 AI 操控玩家的入口。keys 中第一个方向键生效；非空 keys 超过 1500ms 未续期会被服务端清空。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "keys"
+                ],
+                "properties": {
+                  "keys": {
+                    "type": "array",
+                    "maxItems": 8,
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "up",
+                        "down",
+                        "left",
+                        "right",
+                        "fire"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已记录的按键状态",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "keys": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "direction": {
+                      "type": "string",
+                      "nullable": true,
+                      "enum": [
+                        "up",
+                        "right",
+                        "down",
+                        "left",
+                        null
+                      ]
+                    },
+                    "fire": {
+                      "type": "boolean"
+                    },
+                    "staleAfterMs": {
+                      "type": "integer",
+                      "example": 1500
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_KEYS / INVALID_JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ai/control": {
+      "get": {
+        "tags": [
+          "AI Control"
+        ],
+        "summary": "查询苍蓝坦克当前控制权",
+        "description": "返回 mode（builtin / external）、owner、sinceTick 等信息。默认对手是内置程序 AI。",
+        "responses": {
+          "200": {
+            "description": "当前控制权",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "AI Control"
+        ],
+        "summary": "显式接管 / 交还控制权",
+        "description": "mode=external 接管：内置程序 AI 立即挂起，坦克原地停下等待指令，不产生任何移动或开火；mode=builtin 交还：内置程序 AI 重新托管并立即决策。切换没有模拟副作用，暂停与复活等待期间同样可用，仅对局结束返回 409 GAME_OVER。已登记 owner 时，其他 owner 需带 force:true 才能抢占，否则返回 409 CONTROL_HELD。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ControlRequest"
+              },
+              "examples": {
+                "takeover": {
+                  "summary": "接管",
+                  "value": {
+                    "mode": "external",
+                    "owner": "my-bot"
+                  }
+                },
+                "release": {
+                  "summary": "交还内置程序 AI",
+                  "value": {
+                    "mode": "builtin"
+                  }
+                },
+                "force": {
+                  "summary": "从其他 owner 手中强制接管",
+                  "value": {
+                    "mode": "external",
+                    "owner": "other-bot",
+                    "force": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "切换后的控制权",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_JSON / INVALID_BODY / INVALID_MODE / INVALID_OWNER / INVALID_FORCE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONTROL_HELD（被其他 owner 持有且未带 force）/ GAME_OVER",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/maps": {
+      "get": {
+        "tags": [
+          "State"
+        ],
+        "summary": "地图列表与地形图例",
+        "responses": {
+          "200": {
+            "description": "地图列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MapsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ai/chat": {
+      "get": {
+        "tags": [
+          "AI Model"
+        ],
+        "summary": "查询 DeepSeek 接入状态",
+        "description": "返回是否已从环境变量 DEEPSEEK_API_KEY 或 config.local.json 读到 Key、当前模型与 Base URL。响应永远不包含密钥本身。",
+        "responses": {
+          "200": {
+            "description": "接入状态",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "provider": {
+                      "type": "string",
+                      "example": "deepseek"
+                    },
+                    "configured": {
+                      "type": "boolean",
+                      "description": "是否已配置 API Key"
+                    },
+                    "model": {
+                      "type": "string",
+                      "example": "deepseek-chat"
+                    },
+                    "baseUrl": {
+                      "type": "string",
+                      "example": "https://api.deepseek.com"
+                    },
+                    "timeoutMs": {
+                      "type": "integer",
+                      "example": 30000
+                    },
+                    "maxTokens": {
+                      "type": "integer",
+                      "example": 512
+                    },
+                    "apiKeySource": {
+                      "type": "string",
+                      "nullable": true,
+                      "example": "env:DEEPSEEK_API_KEY"
+                    },
+                    "configFile": {
+                      "type": "string",
+                      "example": "config.local.json"
+                    },
+                    "hint": {
+                      "type": "string",
+                      "description": "配置提示（已配置时说明来源，未配置时说明如何填写）"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "AI Model"
+        ],
+        "summary": "调用 DeepSeek 模型",
+        "description": "服务端带上配置中的 API Key 调用 DeepSeek 的 /chat/completions，返回模型回复。未配置 Key 时返回 503 AI_NOT_CONFIGURED。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "messages": {
+                    "type": "array",
+                    "maxItems": 32,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "role",
+                        "content"
+                      ],
+                      "properties": {
+                        "role": {
+                          "type": "string",
+                          "enum": [
+                            "system",
+                            "user",
+                            "assistant"
+                          ]
+                        },
+                        "content": {
+                          "type": "string",
+                          "maxLength": 8000
+                        }
+                      }
+                    }
+                  },
+                  "prompt": {
+                    "type": "string",
+                    "maxLength": 8000,
+                    "description": "单条 user 消息的简写，与 messages 二选一"
+                  },
+                  "temperature": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 2,
+                    "description": "可选，缺省不传由 DeepSeek 使用默认值"
+                  },
+                  "maxTokens": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 8192,
+                    "default": 512
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "模型回复",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "provider": {
+                      "type": "string",
+                      "example": "deepseek"
+                    },
+                    "model": {
+                      "type": "string",
+                      "example": "deepseek-chat"
+                    },
+                    "reply": {
+                      "type": "string"
+                    },
+                    "finishReason": {
+                      "type": "string",
+                      "nullable": true,
+                      "example": "stop"
+                    },
+                    "usage": {
+                      "type": "object",
+                      "nullable": true,
+                      "additionalProperties": true
+                    },
+                    "durationMs": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求体非法：INVALID_MESSAGES / INVALID_TEMPERATURE / INVALID_MAX_TOKENS"
+          },
+          "502": {
+            "description": "DeepSeek 返回错误或网络失败：AI_UPSTREAM_ERROR"
+          },
+          "503": {
+            "description": "未配置 API Key：AI_NOT_CONFIGURED"
+          },
+          "504": {
+            "description": "调用超时：AI_TIMEOUT"
+          }
+        }
+      }
+    },
+    "/api/ai/capabilities": {
+      "get": {
+        "tags": [
+          "AI Control"
+        ],
+        "summary": "控制契约自发现",
+        "description": "返回控制模式、指令参数 schema、状态字段、事件类型、AI 预设与切换说明。在线与离线宿主返回同形结构。",
+        "responses": {
+          "200": {
+            "description": "控制契约",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CapabilitiesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ai/profile": {
+      "get": {
+        "tags": [
+          "AI Control"
+        ],
+        "summary": "查询内置程序 AI 预设",
+        "responses": {
+          "200": {
+            "description": "当前预设",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "AI Control"
+        ],
+        "summary": "切换内置程序 AI 预设",
+        "description": "预设完全本地生效，不调用任何 AI 服务；重开对局后保留，外部接管期间切换在交还后生效。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "切换结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_PROFILE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ErrorResponse": {
+        "type": "object",
+        "required": [
+          "ok",
+          "error"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "example": false
+          },
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "example": "TANK_DESTROYED",
+                "description": "INVALID_JSON / INVALID_BODY / INVALID_ACTION / INVALID_DIRECTION / INVALID_DURATION / INVALID_OWNER / INVALID_FORCE / INVALID_MODE / INVALID_MAP / INVALID_PAUSED / INVALID_KEYS / GAME_OVER / GAME_PAUSED / TANK_DESTROYED / CONTROL_HELD / NOT_FOUND / METHOD_NOT_ALLOWED / PAYLOAD_TOO_LARGE / INTERNAL_ERROR"
+              },
+              "message": {
+                "type": "string"
+              },
+              "details": {
+                "type": "object",
+                "nullable": true,
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      },
+      "MoveCommand": {
+        "type": "object",
+        "required": [
+          "action",
+          "direction"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "move"
+            ]
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "up",
+              "right",
+              "down",
+              "left"
+            ]
+          },
+          "durationMs": {
+            "type": "integer",
+            "minimum": 50,
+            "maximum": 10000,
+            "nullable": true,
+            "description": "可选定时移动毫秒数；缺省或 null 表示持续移动直到 stop / 新指令"
+          },
+          "owner": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32,
+            "description": "可选：控制者名称（隐式接管时登记）"
+          },
+          "force": {
+            "type": "boolean",
+            "description": "可选：允许从其他 owner 手中抢占控制权"
+          }
+        }
+      },
+      "StopCommand": {
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "stop"
+            ]
+          },
+          "owner": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32,
+            "description": "可选：控制者名称（隐式接管时登记）"
+          },
+          "force": {
+            "type": "boolean",
+            "description": "可选：允许从其他 owner 手中抢占控制权"
+          }
+        }
+      },
+      "TurnCommand": {
+        "type": "object",
+        "required": [
+          "action",
+          "direction"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "turn"
+            ]
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "left",
+              "right"
+            ],
+            "description": "left=逆时针 90°，right=顺时针 90°；转向同时停止移动"
+          },
+          "owner": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32,
+            "description": "可选：控制者名称（隐式接管时登记）"
+          },
+          "force": {
+            "type": "boolean",
+            "description": "可选：允许从其他 owner 手中抢占控制权"
+          }
+        }
+      },
+      "FireCommand": {
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "fire"
+            ]
+          },
+          "owner": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32,
+            "description": "可选：控制者名称（隐式接管时登记）"
+          },
+          "force": {
+            "type": "boolean",
+            "description": "可选：允许从其他 owner 手中抢占控制权"
+          }
+        }
+      },
+      "AutoCommand": {
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "auto"
+            ]
+          },
+          "owner": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32,
+            "description": "可选：控制者名称（隐式接管时登记）"
+          },
+          "force": {
+            "type": "boolean",
+            "description": "可选：允许从其他 owner 手中抢占控制权"
+          }
+        }
+      },
+      "AiCommandRequest": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/MoveCommand"
+          },
+          {
+            "$ref": "#/components/schemas/StopCommand"
+          },
+          {
+            "$ref": "#/components/schemas/TurnCommand"
+          },
+          {
+            "$ref": "#/components/schemas/FireCommand"
+          },
+          {
+            "$ref": "#/components/schemas/AutoCommand"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "action",
+          "mapping": {
+            "move": "#/components/schemas/MoveCommand",
+            "stop": "#/components/schemas/StopCommand",
+            "turn": "#/components/schemas/TurnCommand",
+            "fire": "#/components/schemas/FireCommand",
+            "auto": "#/components/schemas/AutoCommand"
+          }
+        }
+      },
+      "Tank": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "x",
+          "y",
+          "width",
+          "height",
+          "centerX",
+          "centerY",
+          "direction",
+          "moving",
+          "blocked",
+          "speed",
+          "hp",
+          "maxHp",
+          "alive",
+          "score",
+          "fireCooldownMs",
+          "invulnerableMs",
+          "respawnMs",
+          "lastHitBy",
+          "controlSource"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "player",
+              "ai"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "x": {
+            "type": "number",
+            "description": "左上角 x"
+          },
+          "y": {
+            "type": "number",
+            "description": "左上角 y"
+          },
+          "width": {
+            "type": "number",
+            "example": 32
+          },
+          "height": {
+            "type": "number",
+            "example": 32
+          },
+          "centerX": {
+            "type": "number"
+          },
+          "centerY": {
+            "type": "number"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "up",
+              "right",
+              "down",
+              "left"
+            ]
+          },
+          "moving": {
+            "type": "boolean"
+          },
+          "blocked": {
+            "type": "boolean"
+          },
+          "speed": {
+            "type": "number"
+          },
+          "hp": {
+            "type": "integer"
+          },
+          "maxHp": {
+            "type": "integer"
+          },
+          "alive": {
+            "type": "boolean"
+          },
+          "score": {
+            "type": "integer"
+          },
+          "fireCooldownMs": {
+            "type": "integer"
+          },
+          "invulnerableMs": {
+            "type": "integer"
+          },
+          "respawnMs": {
+            "type": "integer"
+          },
+          "lastHitBy": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "player",
+              "ai",
+              null
+            ]
+          },
+          "controlSource": {
+            "type": "string",
+            "enum": [
+              "keyboard",
+              "builtin",
+              "external"
+            ]
+          },
+          "builtinState": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "patrol",
+              "chase",
+              "attack",
+              null
+            ],
+            "description": "仅 ai：内置 AI 当前状态；外部接管、阵亡或对局结束时为 null"
+          },
+          "commandSeq": {
+            "type": "integer",
+            "description": "仅 ai：已接受的外部指令序号"
+          },
+          "lastCommand": {
+            "type": "object",
+            "nullable": true,
+            "description": "仅 ai：最近被接受的外部指令",
+            "properties": {
+              "seq": {
+                "type": "integer"
+              },
+              "action": {
+                "type": "string",
+                "enum": [
+                  "move",
+                  "stop",
+                  "turn",
+                  "fire",
+                  "auto"
+                ]
+              },
+              "direction": {
+                "type": "string",
+                "nullable": true
+              },
+              "durationMs": {
+                "type": "integer",
+                "nullable": true
+              },
+              "tick": {
+                "type": "integer"
+              }
+            }
+          },
+          "moveRemainingMs": {
+            "type": "integer",
+            "description": "仅 ai：定时移动剩余毫秒；0 表示没有定时移动"
+          },
+          "controlOwner": {
+            "type": "string",
+            "nullable": true,
+            "description": "仅 ai：外部控制者名称；内置托管时为 null"
+          },
+          "controlSinceTick": {
+            "type": "integer",
+            "description": "仅 ai：当前控制权生效时的 tick"
+          }
+        }
+      },
+      "Bullet": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "owner": {
+            "type": "string",
+            "enum": [
+              "player",
+              "ai"
+            ]
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "width": {
+            "type": "number",
+            "example": 8
+          },
+          "height": {
+            "type": "number",
+            "example": 8
+          },
+          "centerX": {
+            "type": "number"
+          },
+          "centerY": {
+            "type": "number"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "up",
+              "right",
+              "down",
+              "left"
+            ]
+          },
+          "speed": {
+            "type": "number",
+            "example": 430
+          },
+          "ttlMs": {
+            "type": "integer"
+          }
+        }
+      },
+      "GameEvent": {
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "description": "全局递增事件序号"
+          },
+          "tick": {
+            "type": "integer"
+          },
+          "type": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "col": {
+            "type": "integer"
+          },
+          "row": {
+            "type": "integer"
+          },
+          "winner": {
+            "type": "string"
+          },
+          "controlOwner": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "State": {
+        "type": "object",
+        "required": [
+          "ok",
+          "matchId",
+          "tick",
+          "phase",
+          "paused",
+          "winner",
+          "arena",
+          "map",
+          "rules",
+          "grid",
+          "tanks",
+          "bullets",
+          "events"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "example": true
+          },
+          "service": {
+            "type": "string",
+            "example": "tank-arena"
+          },
+          "version": {
+            "type": "string",
+            "example": "1.1.0"
+          },
+          "serverTime": {
+            "type": "integer"
+          },
+          "matchId": {
+            "type": "integer"
+          },
+          "tick": {
+            "type": "integer"
+          },
+          "simTimeMs": {
+            "type": "integer"
+          },
+          "phase": {
+            "type": "string",
+            "enum": [
+              "playing",
+              "gameover"
+            ]
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "winner": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "player",
+              "ai",
+              null
+            ]
+          },
+          "arena": {
+            "type": "object",
+            "properties": {
+              "width": {
+                "type": "integer",
+                "example": 800
+              },
+              "height": {
+                "type": "integer",
+                "example": 600
+              },
+              "tileSize": {
+                "type": "integer",
+                "example": 40
+              },
+              "cols": {
+                "type": "integer",
+                "example": 20
+              },
+              "rows": {
+                "type": "integer",
+                "example": 15
+              },
+              "spawns": {
+                "type": "object",
+                "properties": {
+                  "player": {
+                    "$ref": "#/components/schemas/Spawn"
+                  },
+                  "ai": {
+                    "$ref": "#/components/schemas/Spawn"
+                  }
+                }
+              }
+            }
+          },
+          "rules": {
+            "type": "object",
+            "properties": {
+              "tickRate": {
+                "type": "integer",
+                "example": 60
+              },
+              "tickMs": {
+                "type": "number",
+                "example": 16.67
+              },
+              "maxHp": {
+                "type": "integer",
+                "example": 3
+              },
+              "winsToMatch": {
+                "type": "integer",
+                "example": 3
+              },
+              "tankSize": {
+                "type": "integer",
+                "example": 32
+              },
+              "bulletSize": {
+                "type": "integer",
+                "example": 8
+              },
+              "tankSpeed": {
+                "type": "object",
+                "properties": {
+                  "player": {
+                    "type": "number"
+                  },
+                  "ai": {
+                    "type": "number"
+                  }
+                }
+              },
+              "fireCooldownMs": {
+                "type": "object",
+                "properties": {
+                  "player": {
+                    "type": "integer"
+                  },
+                  "ai": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "maxBullets": {
+                "type": "object",
+                "properties": {
+                  "player": {
+                    "type": "integer"
+                  },
+                  "ai": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "bulletSpeed": {
+                "type": "number",
+                "example": 430
+              },
+              "bulletTtlMs": {
+                "type": "integer",
+                "example": 3000
+              },
+              "respawnDelayMs": {
+                "type": "integer",
+                "example": 1600
+              },
+              "spawnInvulnerableMs": {
+                "type": "integer",
+                "example": 1800
+              },
+              "hitInvulnerableMs": {
+                "type": "integer",
+                "example": 500
+              },
+              "externalMoveMinMs": {
+                "type": "integer",
+                "example": 50
+              },
+              "externalMoveMaxMs": {
+                "type": "integer",
+                "example": 10000
+              },
+              "playerInputStaleMs": {
+                "type": "integer",
+                "example": 1500
+              }
+            }
+          },
+          "grid": {
+            "type": "array",
+            "description": "15 行 × 20 列字符地图：'.' 空地，'B' 砖墙（可击毁），'S' 钢墙（不可击毁），'W' 水域（挡车不挡弹），'G' 草丛（可通行，画面遮蔽坦克）",
+            "items": {
+              "type": "string",
+              "minLength": 20,
+              "maxLength": 20
+            }
+          },
+          "tanks": {
+            "type": "object",
+            "properties": {
+              "player": {
+                "$ref": "#/components/schemas/Tank"
+              },
+              "ai": {
+                "$ref": "#/components/schemas/Tank"
+              }
+            }
+          },
+          "bullets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Bullet"
+            }
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GameEvent"
+            }
+          },
+          "map": {
+            "$ref": "#/components/schemas/MapInfo"
+          }
+        }
+      },
+      "Spawn": {
+        "type": "object",
+        "properties": {
+          "col": {
+            "type": "integer"
+          },
+          "row": {
+            "type": "integer"
+          },
+          "centerX": {
+            "type": "number"
+          },
+          "centerY": {
+            "type": "number"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "up",
+              "right",
+              "down",
+              "left"
+            ]
+          }
+        }
+      },
+      "AiCommandResponse": {
+        "type": "object",
+        "required": [
+          "ok",
+          "accepted",
+          "commandSeq",
+          "action",
+          "controlSource",
+          "result",
+          "tank",
+          "tick",
+          "matchId"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "example": true
+          },
+          "accepted": {
+            "type": "boolean",
+            "example": true
+          },
+          "commandSeq": {
+            "type": "integer"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "move",
+              "stop",
+              "turn",
+              "fire",
+              "auto"
+            ]
+          },
+          "controlSource": {
+            "type": "string",
+            "enum": [
+              "external",
+              "builtin"
+            ]
+          },
+          "result": {
+            "type": "object",
+            "description": "随 action 变化：move => {direction,durationMs,persistent}；stop => {direction}；turn => {relative,from,to}；fire => {fired,bulletId?|reason?,retryInMs?}；auto => {builtinState,alreadyBuiltin}",
+            "additionalProperties": true
+          },
+          "tank": {
+            "$ref": "#/components/schemas/Tank"
+          },
+          "tick": {
+            "type": "integer"
+          },
+          "matchId": {
+            "type": "integer"
+          }
+        }
+      },
+      "TerrainInfo": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              ".",
+              "B",
+              "S",
+              "W",
+              "G"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "tankPassable": {
+            "type": "boolean"
+          },
+          "bulletPassable": {
+            "type": "boolean"
+          },
+          "destructible": {
+            "type": "boolean"
+          },
+          "conceals": {
+            "type": "boolean",
+            "description": "是否在画面上遮蔽坦克（不影响 /api/state）"
+          }
+        }
+      },
+      "MapInfo": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "fortress",
+              "maze",
+              "crossing"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "cols": {
+            "type": "integer",
+            "example": 20
+          },
+          "rows": {
+            "type": "integer",
+            "example": 15
+          },
+          "terrain": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TerrainInfo"
+            }
+          }
+        }
+      },
+      "MapsResponse": {
+        "type": "object",
+        "required": [
+          "ok",
+          "defaultMapId",
+          "maps"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "example": true
+          },
+          "defaultMapId": {
+            "type": "string",
+            "example": "fortress"
+          },
+          "currentMapId": {
+            "type": "string",
+            "example": "fortress"
+          },
+          "terrain": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TerrainInfo"
+            }
+          },
+          "maps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MapInfo"
+            }
+          }
+        }
+      },
+      "ControlRequest": {
+        "type": "object",
+        "required": [
+          "mode"
+        ],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "external",
+              "builtin"
+            ],
+            "description": "external=接管；builtin=交还内置程序 AI"
+          },
+          "owner": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32,
+            "description": "可选：控制者名称（隐式接管时登记）"
+          },
+          "force": {
+            "type": "boolean",
+            "description": "可选：允许从其他 owner 手中抢占控制权"
+          }
+        }
+      },
+      "ControlResponse": {
+        "type": "object",
+        "required": [
+          "ok",
+          "mode",
+          "controlSource",
+          "owner",
+          "sinceTick"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "example": true
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "external",
+              "builtin"
+            ]
+          },
+          "controlSource": {
+            "type": "string",
+            "enum": [
+              "external",
+              "builtin"
+            ]
+          },
+          "owner": {
+            "type": "string",
+            "nullable": true
+          },
+          "sinceTick": {
+            "type": "integer"
+          },
+          "changed": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "仅 POST：控制权归属是否发生变化"
+          },
+          "builtinState": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "patrol",
+              "chase",
+              "attack",
+              null
+            ]
+          },
+          "alive": {
+            "type": "boolean"
+          },
+          "phase": {
+            "type": "string",
+            "enum": [
+              "playing",
+              "gameover"
+            ]
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "tick": {
+            "type": "integer"
+          },
+          "matchId": {
+            "type": "integer"
+          },
+          "tank": {
+            "$ref": "#/components/schemas/Tank"
+          }
+        }
+      },
+      "CapabilitiesResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "modes": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "supportedModes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "external",
+                "builtin"
+              ]
+            }
+          },
+          "defaultMode": {
+            "type": "string",
+            "enum": [
+              "builtin"
+            ]
+          },
+          "commands": {
+            "type": "object",
+            "description": "action → {action,summary,params,effect}；新增指令会自动出现"
+          },
+          "stateFields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "aiProfiles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "currentProfileId": {
+            "type": "string"
+          },
+          "currentMode": {
+            "type": "string"
+          }
+        }
+      },
+      "ProfileRequest": {
+        "type": "object",
+        "required": [
+          "profileId"
+        ],
+        "properties": {
+          "profileId": {
+            "type": "string",
+            "enum": [
+              "balanced",
+              "aggressive",
+              "cautious"
+            ]
+          }
+        }
+      },
+      "ProfileResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "params": {
+            "type": "object",
+            "properties": {
+              "thinkMs": {
+                "type": "integer"
+              },
+              "alignTolPx": {
+                "type": "integer"
+              },
+              "blockedReplanMs": {
+                "type": "integer"
+              },
+              "avoidTtlMs": {
+                "type": "integer"
+              },
+              "shootThroughBrick": {
+                "type": "boolean"
+              }
+            }
+          },
+          "available": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "changed": {
+            "type": "boolean"
+          },
+          "tick": {
+            "type": "integer"
+          },
+          "matchId": {
+            "type": "integer"
+          }
+        }
+      }
+    }
+  }
+}

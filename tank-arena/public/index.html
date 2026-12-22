@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="像素装甲：模仿《坦克大战》的双坦对战原型，支持键盘操控、内置 AI 与外部 AI 控制接口。" />
+  <title>像素装甲 · 双坦对决原型</title>
+  <meta name="theme-color" content="#0b1220" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="bg-fx" aria-hidden="true"></div>
+
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path d="M2.5 5h4.5v14H2.5zM17 5h4.5v14H17zM7 7.5h10v9H7zM10 4h4v3.5h-4zM11 .8h2v3.6h-2z" fill="currentColor"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1>像素装甲 <span>PIXEL ARMOR</span></h1>
+          <p>双坦对决 · 可外控 AI 的游戏原型</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <div class="conn-pill" id="conn-pill" title="运行模式：在线（本地服务）/ 离线（浏览器内置引擎）">
+          <i></i><span id="conn-text">启动中</span>
+        </div>
+        <button class="btn ghost" id="sound-btn" type="button" title="切换音效">音效 开</button>
+        <button class="btn ghost" id="settings-btn" type="button" title="本地存档、战绩与运行模式">存档与设置</button>
+        <button class="btn ghost" id="docs-btn" type="button">接口文档</button>
+      </div>
+    </header>
+
+    <div class="net-banner hidden" id="net-banner" role="status" aria-live="polite">
+      <i class="net-dot" aria-hidden="true"></i>
+      <strong id="net-banner-title">离线模式</strong>
+      <span id="net-banner-text">当前无法连接游戏服务，已改用浏览器内置引擎继续游戏。</span>
+      <button class="btn small" id="net-retry-btn" type="button">重试连接</button>
+    </div>
+
+    <main class="layout">
+      <!-- 战场 -->
+      <section class="stage-card panel" aria-label="游戏战场">
+        <div class="stage-top">
+          <div class="round-box">
+            <span class="eyebrow" id="round-label">ROUND 01</span>
+            <span class="round-sub">先取 3 分获胜</span>
+          </div>
+          <div class="scoreboard" aria-live="polite" aria-label="比分">
+            <span class="sb-name player">赤焰</span>
+            <span class="sb-score" id="top-score-player">0</span>
+            <span class="sb-colon">:</span>
+            <span class="sb-score" id="top-score-ai">0</span>
+            <span class="sb-name ai">苍蓝</span>
+          </div>
+          <div class="stage-actions">
+            <label class="map-picker" title="切换地图会立即重开对局">
+              <span class="map-picker-label">地图</span>
+              <select id="map-select" aria-label="选择地图"></select>
+            </label>
+            <button class="btn small" id="pause-btn" type="button">暂停</button>
+            <button class="btn small" id="reset-btn" type="button">重开</button>
+          </div>
+        </div>
+
+        <div class="stage-viewport" id="stage-viewport">
+          <canvas id="game-canvas" width="1600" height="1200" aria-label="俯视角坦克对战画面"></canvas>
+          <div class="stage-fx" aria-hidden="true"></div>
+          <div class="flash" id="flash" aria-hidden="true">FIGHT!</div>
+
+          <div class="stage-overlay loading" id="loading-overlay">
+            <div class="loader-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+            <strong id="loading-title">正在接入战场</strong>
+            <span id="loading-sub">等待游戏服务器响应…</span>
+          </div>
+
+          <div class="stage-overlay hidden" id="pause-overlay">
+            <span class="overlay-kicker">PAUSED</span>
+            <strong>对局已暂停</strong>
+            <span>按 <kbd>P</kbd> 或点击下方按钮继续</span>
+            <button class="btn primary" id="resume-overlay-btn" type="button">继续对局</button>
+          </div>
+
+          <div class="stage-overlay hidden" id="gameover-overlay">
+            <span class="overlay-kicker" id="gameover-kicker">MATCH OVER</span>
+            <strong id="gameover-title">胜利</strong>
+            <span id="gameover-sub">赤焰 3 : 0 苍蓝</span>
+            <button class="btn primary" id="restart-overlay-btn" type="button">再来一局</button>
+          </div>
+
+          <div class="stage-overlay hidden" id="resume-overlay">
+            <span class="overlay-kicker">SAVED MATCH</span>
+            <strong>发现未完成的对局</strong>
+            <span id="resume-sub">地图「河谷要塞」· 比分 0:0 · 已进行 00:00</span>
+            <div class="overlay-actions">
+              <button class="btn primary" id="resume-continue-btn" type="button">继续这一局</button>
+              <button class="btn" id="resume-discard-btn" type="button">放弃并新开</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="key-strip" aria-label="操作键位">
+          <span class="key-group">
+            <span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span>
+            <span class="key-or">/</span>
+            <span class="keys"><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></span>
+            移动
+          </span>
+          <span class="key-group"><kbd>空格</kbd> 开火</span>
+          <span class="key-group"><kbd>P</kbd> 暂停</span>
+          <span class="key-group"><kbd>R</kbd> 重开</span>
+          <span class="tick-readout" id="tick-readout">TICK 000000</span>
+        </div>
+
+        <div class="legend-strip" aria-label="地形图例">
+          <span class="legend-item"><i class="lg brick"></i>砖墙 · 可击毁</span>
+          <span class="legend-item"><i class="lg steel"></i>钢墙 · 不可毁</span>
+          <span class="legend-item"><i class="lg water"></i>水域 · 挡车不挡弹</span>
+          <span class="legend-item"><i class="lg grass"></i>草丛 · 遮蔽坦克</span>
+          <span class="legend-map" id="map-desc">加载地图中…</span>
+        </div>
+      </section>
+
+      <!-- 侧栏 -->
+      <aside class="side" aria-label="状态与控制面板">
+        <section class="panel units-panel" aria-label="作战单位状态">
+          <div class="panel-head">
+            <span class="eyebrow">01 / 作战单位</span>
+            <span class="head-meta">UNITS</span>
+          </div>
+
+          <div class="unit-card player">
+            <div class="unit-icon player" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M2.5 5h4.5v14H2.5zM17 5h4.5v14H17zM7 7.5h10v9H7zM10 4h4v3.5h-4zM11 .8h2v3.6h-2z" fill="currentColor"/></svg>
+            </div>
+            <div class="unit-main">
+              <div class="unit-title">
+                <strong>玩家 · 赤焰</strong>
+                <span class="tag player" id="player-source">键盘控制</span>
+              </div>
+              <div class="unit-sub">
+                <span class="hp" id="player-hp" aria-label="生命值"><i></i><i></i><i></i></span>
+                <span class="unit-status" id="player-status">存活</span>
+              </div>
+            </div>
+            <div class="unit-score"><b id="player-score">0</b><span>击毁</span></div>
+          </div>
+
+          <div class="unit-card ai">
+            <div class="unit-icon ai" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M2.5 5h4.5v14H2.5zM17 5h4.5v14H17zM7 7.5h10v9H7zM10 4h4v3.5h-4zM11 .8h2v3.6h-2z" fill="currentColor"/></svg>
+            </div>
+            <div class="unit-main">
+              <div class="unit-title">
+                <strong>AI · 苍蓝</strong>
+                <span class="tag ai" id="ai-source">内置 AI · 追击</span>
+              </div>
+              <div class="unit-sub">
+                <span class="hp" id="ai-hp" aria-label="生命值"><i></i><i></i><i></i></span>
+                <span class="unit-status" id="ai-status">存活</span>
+              </div>
+            </div>
+            <div class="unit-score"><b id="ai-score">0</b><span>击毁</span></div>
+          </div>
+        </section>
+
+        <section class="panel console-panel" aria-label="外部 AI 控制台">
+          <div class="panel-head">
+            <span class="eyebrow">02 / 外部 AI 控制台</span>
+            <span class="head-meta">/api/ai/control · /command</span>
+          </div>
+
+          <div class="console-mode" id="console-mode">
+            <span class="mode-dot" aria-hidden="true"></span>
+            <strong id="console-mode-text">内置程序 AI 托管中</strong>
+            <span class="mode-hint" id="console-last">等待外部指令</span>
+          </div>
+
+          <div class="console-body">
+            <div class="dpad" role="group" aria-label="移动与停止指令">
+              <button class="pad up" type="button" data-cmd="move" data-dir="up" aria-label="向上移动" title='{"action":"move","direction":"up"}'>↑</button>
+              <button class="pad left" type="button" data-cmd="move" data-dir="left" aria-label="向左移动" title='{"action":"move","direction":"left"}'>←</button>
+              <button class="pad center" type="button" data-cmd="stop" aria-label="停止移动" title='{"action":"stop"}'>停</button>
+              <button class="pad right" type="button" data-cmd="move" data-dir="right" aria-label="向右移动" title='{"action":"move","direction":"right"}'>→</button>
+              <button class="pad down" type="button" data-cmd="move" data-dir="down" aria-label="向下移动" title='{"action":"move","direction":"down"}'>↓</button>
+            </div>
+            <div class="cmd-actions" role="group" aria-label="转向与开火指令">
+              <button class="btn cmd" type="button" data-cmd="turn" data-dir="left" title='{"action":"turn","direction":"left"}'>↺ 左转</button>
+              <button class="btn cmd" type="button" data-cmd="turn" data-dir="right" title='{"action":"turn","direction":"right"}'>↻ 右转</button>
+              <button class="btn cmd fire" type="button" data-cmd="fire" title='{"action":"fire"}'>● 开火</button>
+            </div>
+          </div>
+
+          <div class="control-row" role="group" aria-label="控制权切换">
+            <button class="btn cmd takeover" type="button" data-control="external" title='POST /api/ai/control {"mode":"external"}'>⚡ 外部 AI 接管</button>
+            <button class="btn cmd auto" type="button" data-control="builtin" title='POST /api/ai/control {"mode":"builtin"}'>⟳ 交还程序 AI</button>
+          </div>
+
+          <div class="console-feedback" id="console-feedback" role="status">默认对手是内置程序 AI；点击「外部 AI 接管」后再用方向键下发指令。</div>
+          <p class="console-offline hidden" id="console-offline-note">离线模式：外部 AI 接口需要本地服务，当前不可用；苍蓝由内置程序 AI 托管。恢复连接后即可重新接管。</p>
+        </section>
+
+        <section class="panel log-panel" aria-label="战报">
+          <div class="panel-head">
+            <span class="eyebrow">03 / 战报</span>
+            <span class="head-meta">EVENT LOG</span>
+          </div>
+          <div class="log-list" id="log-list" aria-live="polite"></div>
+          <div class="log-foot">实时同步自 /api/state · events</div>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <!-- 接口文档弹窗 -->
+  <div class="modal hidden" id="docs-modal" role="dialog" aria-modal="true" aria-labelledby="docs-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <span class="eyebrow">EXTERNAL AI API · v1.0</span>
+          <h2 id="docs-title">外部 AI 接口速查</h2>
+        </div>
+        <button class="btn small" id="docs-close-btn" type="button">关闭</button>
+      </div>
+
+      <p class="doc-lead">默认对手是<b>内置程序 AI</b>。外部程序先用 <code>POST /api/ai/control</code> 显式接管 <b class="ai-text">AI · 苍蓝</b>，再用 <code>POST /api/ai/command</code> 下发移动 / 转向 / 开火指令；<code>mode:"builtin"</code> 交还给程序 AI。完整文档见项目内 <code>docs/API.md</code>。</p>
+
+      <p class="doc-note hidden" id="docs-offline-note">当前处于<b>离线模式</b>：以上 HTTP 接口不可用（没有本地服务在运行）。玩法不受影响——对局由浏览器内置引擎运行，进度保存在本机；执行 <code>npm start</code> 或点击「重试连接」后接口重新可用。</p>
+
+      <div class="doc-section">
+        <h3>接口一览</h3>
+        <table class="doc-table">
+          <thead><tr><th>方法</th><th>路径</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td><span class="method get">GET</span></td><td><code>/api/state</code></td><td>查询完整状态：坦克、炮弹、地图、网格、比分、事件</td></tr>
+            <tr><td><span class="method post">POST</span></td><td><code>/api/ai/control</code></td><td>接管 / 交还控制权：<code>{"mode":"external"|"builtin"}</code></td></tr>
+            <tr><td><span class="method get">GET</span></td><td><code>/api/ai/control</code></td><td>查询当前控制权（mode / owner / sinceTick）</td></tr>
+            <tr><td><span class="method post">POST</span></td><td><code>/api/ai/command</code></td><td>操控苍蓝坦克（move / stop / turn / fire / auto）</td></tr>
+            <tr><td><span class="method get">GET</span></td><td><code>/api/ai/chat</code></td><td>查询 DeepSeek 接入状态（是否已配置 Key、模型）</td></tr>
+            <tr><td><span class="method post">POST</span></td><td><code>/api/ai/chat</code></td><td>调用 DeepSeek 模型：<code>{"prompt":"..."}</code> 或 <code>{"messages":[...]}</code></td></tr>
+            <tr><td><span class="method get">GET</span></td><td><code>/api/maps</code></td><td>可用地图列表；<code>POST /api/game/reset {"mapId":...}</code> 切换</td></tr>
+            <tr><td><span class="method get">GET</span></td><td><code>/api/stream</code></td><td>SSE 状态流，每个模拟 tick 推送，约 60Hz</td></tr>
+            <tr><td><span class="method post">POST</span></td><td><code>/api/game/reset</code></td><td>重开对局（控制权回到程序 AI）</td></tr>
+            <tr><td><span class="method post">POST</span></td><td><code>/api/game/pause</code></td><td><code>{"paused":true|false}</code> 暂停 / 继续对局</td></tr>
+            <tr><td><span class="method get">GET</span></td><td><code>/api</code></td><td>接口索引（机器可读）</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="doc-section">
+        <h3>控制权 · POST /api/ai/control</h3>
+        <table class="doc-table cmd-table">
+          <thead><tr><th>字段</th><th>请求体</th><th>行为 / 返回要点</th></tr></thead>
+          <tbody>
+            <tr><td><code>mode</code></td><td><code>{"mode":"external"}</code></td><td>接管：程序 AI 立即挂起，坦克原地停下等待指令</td></tr>
+            <tr><td><code>mode</code></td><td><code>{"mode":"builtin"}</code></td><td>交还：内置程序 AI 重新托管并立即决策</td></tr>
+            <tr><td><code>owner</code></td><td><code>{"mode":"external","owner":"my-bot"}</code></td><td>可选，登记控制者名称；其他 owner 需带 <code>force:true</code> 才能抢占</td></tr>
+            <tr><td><code>force</code></td><td><code>{"mode":"external","owner":"b","force":true}</code></td><td>可选，强制从当前 owner 手中接管</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="doc-section">
+        <h3>控制指令 · POST /api/ai/command</h3>
+        <table class="doc-table cmd-table">
+          <thead><tr><th>指令</th><th>请求体</th><th>行为 / 返回要点</th></tr></thead>
+          <tbody>
+            <tr><td><code>move</code></td><td><code>{"action":"move","direction":"up","durationMs":500}</code></td><td>设朝向并持续前进；<code>direction</code> 必填（up/right/down/left），<code>durationMs</code> 可选（50–10000ms，缺省持续到 stop）</td></tr>
+            <tr><td><code>stop</code></td><td><code>{"action":"stop"}</code></td><td>立即停止，保持朝向；<code>result.direction</code> 返回当前朝向</td></tr>
+            <tr><td><code>turn</code></td><td><code>{"action":"turn","direction":"left"}</code></td><td>原地转 90°（left=逆时针 / right=顺时针），同时停止移动；<code>result.from → result.to</code></td></tr>
+            <tr><td><code>fire</code></td><td><code>{"action":"fire"}</code></td><td>沿当前朝向开火；冷却中返回 <code>fired:false, reason:"cooldown"</code></td></tr>
+            <tr><td><code>auto</code></td><td><code>{"action":"auto"}</code></td><td>交还内置 AI 托管</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="doc-section">
+        <h3>DeepSeek 模型接口（可选）</h3>
+        <p class="doc-note">Key 只从服务端配置读取：环境变量 <code>DEEPSEEK_API_KEY</code>，或项目根目录的 <code>config.local.json</code>（已加入 .gitignore）。Key 不会下发到浏览器，接口与日志也不返回 Key。</p>
+        <pre><code># 查看接入状态（configured / model / apiKeySource）
+curl http://127.0.0.1:3000/api/ai/chat
+
+# 调用模型：prompt 是 messages 的简写
+curl -X POST http://127.0.0.1:3000/api/ai/chat \
+  -H "Content-Type: application/json" \
+  -d '{"prompt":"用一句话形容坦克大战的乐趣"}'</code></pre>
+      </div>
+
+      <div class="doc-grid">
+        <div class="doc-section">
+          <h3>响应结构（命令）</h3>
+          <pre><code>{
+  "ok": true,
+  "accepted": true,
+  "commandSeq": 3,
+  "action": "move",
+  "controlSource": "external",
+  "result": {
+    "direction": "up",
+    "durationMs": 500,
+    "persistent": false
+  },
+  "tank": {
+    "x": 684, "y": 284,
+    "direction": "up",
+    "moving": true, "blocked": false
+  },
+  "tick": 123,
+  "matchId": 1
+}</code></pre>
+        </div>
+        <div class="doc-section">
+          <h3>curl 快速上手</h3>
+          <pre><code>curl http://127.0.0.1:3000/api/maps
+
+# 1) 显式接管（默认对手是内置程序 AI）
+curl -X POST http://127.0.0.1:3000/api/ai/control \
+  -H "Content-Type: application/json" \
+  -d '{"mode":"external","owner":"my-bot"}'
+
+# 2) 下发指令
+curl -X POST http://127.0.0.1:3000/api/ai/command \
+  -H "Content-Type: application/json" \
+  -d '{"action":"move","direction":"left","durationMs":600}'
+
+# 3) 交还给程序 AI
+curl -X POST http://127.0.0.1:3000/api/ai/control \
+  -H "Content-Type: application/json" \
+  -d '{"mode":"builtin"}'</code></pre>
+        </div>
+      </div>
+
+      <div class="doc-section">
+        <h3>状态字段速查 · GET /api/state</h3>
+        <ul class="doc-list">
+          <li><code>tick / matchId</code>：模拟步数与对局编号；重开后 <code>matchId</code> 递增。</li>
+          <li><code>tanks.ai</code>：<code>x,y</code> 左上角坐标，<code>centerX,centerY</code> 中心点，<code>direction</code>，<code>moving</code>，<code>blocked</code>，<code>hp</code>，<code>alive</code>，<code>invulnerableMs</code>，<code>controlSource</code>（builtin / external），<code>builtinState</code>（patrol / chase / attack / null），<code>commandSeq</code>，<code>lastCommand</code>。</li>
+          <li><code>grid</code>：15×20 字符地图，<code>.</code> 空地，<code>B</code> 砖墙（可击毁），<code>S</code> 钢墙（不可击毁），<code>W</code> 水域（挡车不挡弹），<code>G</code> 草丛（可通行、画面遮蔽坦克）。</li>
+          <li><code>map</code>：当前地图 <code>id / name / description</code> 与地形图例 <code>terrain[]</code>。</li>
+          <li><code>tanks.ai</code> 额外含 <code>controlOwner</code>（外部控制者名称）与 <code>controlSinceTick</code>。</li>
+          <li><code>bullets[]</code>：<code>id / owner / centerX / centerY / direction / speed</code>。</li>
+          <li><code>events[]</code>：最近 14 条事件；<code>seq</code> 全局递增，可用于增量处理。</li>
+          <li>错误统一为 <code>{"ok":false,"error":{"code":"...","message":"..."}}</code>；常见状态码：400 参数错误、404 路径错误、409 暂停 / 结束 / 坦克阵亡。</li>
+        </ul>
+      </div>
+
+      <div class="doc-foot">示例脚本：<code>node examples/demo-commands.mjs</code>（指令演示） · <code>node examples/ai-bot.mjs</code>（外部 AI 自动对战）。</div>
+    </div>
+  </div>
+
+  <!-- 存档与设置弹窗 -->
+  <div class="modal hidden" id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="modal-card settings-card">
+      <div class="modal-head">
+        <div>
+          <span class="eyebrow">LOCAL SAVE · SETTINGS</span>
+          <h2 id="settings-title">存档与设置</h2>
+        </div>
+        <button class="btn small" id="settings-close-btn" type="button">关闭</button>
+      </div>
+
+      <p class="doc-lead" id="storage-status">进度与设置保存在本机浏览器（localStorage），不会上传到任何服务器。</p>
+
+      <div class="doc-section">
+        <h3>设置</h3>
+        <div class="settings-grid">
+          <label class="setting-row"><span>音效</span><input type="checkbox" id="set-sound" /></label>
+          <label class="setting-row"><span>屏幕震动</span><input type="checkbox" id="set-shake" /></label>
+          <label class="setting-row"><span>自动保存对局</span><input type="checkbox" id="set-autosave" /></label>
+          <label class="setting-row">
+            <span>运行模式</span>
+            <select id="set-connection" aria-label="运行模式">
+              <option value="auto">自动（优先本地服务，失败则离线）</option>
+              <option value="online">在线（需要本地服务）</option>
+              <option value="offline">离线（浏览器内置引擎）</option>
+            </select>
+          </label>
+          <label class="setting-row">
+            <span>对手预设</span>
+            <select id="set-ai-profile" aria-label="对手预设">
+              <option value="balanced">标准 · 均衡节奏</option>
+              <option value="aggressive">激进 · 快速抢攻</option>
+              <option value="cautious">稳健 · 不浪费炮弹</option>
+            </select>
+          </label>
+        </div>
+        <p class="setting-hint" id="connection-hint"></p>
+        <p class="setting-hint" id="ai-profile-hint">内置程序 AI 的预设完全在本机运行；离线时同样生效，不会请求外部服务。外部 AI 接管期间切换，交还后生效。</p>
+      </div>
+
+      <div class="doc-section">
+        <h3>战绩（本机进度）</h3>
+        <div class="stats-grid" id="stats-grid"></div>
+        <table class="doc-table stats-table">
+          <thead><tr><th>地图</th><th>场次</th><th>胜</th><th>最快获胜</th></tr></thead>
+          <tbody id="stats-map-body"></tbody>
+        </table>
+        <ul class="doc-list" id="stats-history"></ul>
+      </div>
+
+      <div class="doc-section">
+        <h3>存档操作</h3>
+        <div class="save-actions">
+          <button class="btn small" id="save-export-btn" type="button">导出存档</button>
+          <button class="btn small" id="save-import-btn" type="button">导入存档</button>
+          <input type="file" id="save-import-input" accept="application/json,.json" class="hidden" />
+          <button class="btn small" id="save-clear-match-btn" type="button">清除对局存档</button>
+          <button class="btn small danger" id="save-reset-btn" type="button">清空全部本地数据</button>
+        </div>
+        <p class="setting-hint">离线单文件版：<code>public/offline.html</code> —— 双击即可游玩，不需要任何服务或网络。进行中的对局会自动保存在本机，下次启动会询问是否继续。</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status"></div>
+
+  <script src="/engine.bundle.js"></script>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

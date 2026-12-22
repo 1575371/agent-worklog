@@ -1,0 +1,20 @@
+{
+  "name": "tank-arena",
+  "version": "1.3.0",
+  "private": true,
+  "description": "像素装甲：模仿《坦克大战》的双坦对战原型，内置 AI、开放外部 AI 控制 API，并支持离线游玩与本地存档",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "build": "node tools/build-offline.mjs",
+    "start": "node tools/build-offline.mjs && node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test",
+    "demo:ai": "node examples/demo-commands.mjs",
+    "demo:driver": "node examples/ai-driver.mjs --driver=local --duration=15000"
+  },
+  "engines": {
+    "node": ">=18.17"
+  },
+  "license": "MIT"
+}

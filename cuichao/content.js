@@ -55,6 +55,19 @@ window.SITE = {
       image: "assets/mlp-slide.webp",
       alt: "橙色发光节点构成的多层神经网络线框",
       embed: "https://1575371.github.io/learning/"
+    },
+    {
+      id: "ai-battle-experience",
+      title: "AI对抗式游戏体验",
+      subtitle: "像素装甲 · 双坦对决",
+      summary: "一场可以直接在浏览器里玩的双坦对战：玩家用键盘操控赤焰，内置程序 AI 驾驶苍蓝自动应战。",
+      description: "完整游戏原型，包含三种地形、三张地图、60Hz 对战循环、本地存档与对手预设切换。无需安装或登录，打开即玩；离线单文件版也能完整对战。",
+      date: "2026-12-22",
+      category: "交互实验",
+      tags: ["AI对战", "游戏", "离线可玩", "Canvas"],
+      image: "assets/ai-battle-slide.png",
+      alt: "像素风双坦对战界面，赤焰与苍蓝在河谷要塞地图中对峙",
+      embed: "https://1575371.github.io/agent-worklog/tank-arena/public/offline.html"
     }
   ]
 };
