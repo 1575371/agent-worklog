@@ -65,8 +65,8 @@ window.SITE = {
       date: "2026-12-22",
       category: "交互实验",
       tags: ["AI对战", "游戏", "离线可玩", "Canvas"],
-      image: "assets/ai-battle-slide.png",
-      alt: "像素风双坦对战界面，赤焰与苍蓝在河谷要塞地图中对峙",
+      image: "assets/ai-battle-slide.webp",
+      alt: "深炭黑底与锈橙细线绘制的双坦对称技术图谱，中央为河流与桥梁，呼应档案室视觉风格",
       embed: "https://1575371.github.io/agent-worklog/tank-arena/public/offline.html"
     }
   ]
